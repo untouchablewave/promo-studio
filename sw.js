@@ -1,6 +1,6 @@
 // Offline-Start: Programm zuerst frisch aus dem Netz, sonst aus dem Speicher
-const C='promo-studio-3';
-const FILES=['./','index.html','app.css','manifest.webmanifest','js/media.js','js/render.js','js/lyrics.js','js/export.js','js/app.js','vendor/mediabunny.min.js','vendor/mediabunny-aac-encoder.min.js','icons/icon-192.png',...['anton','archivo','archivo-black','audiowide','bowlby-one','permanent-marker','rubik-mono-one'].map(f=>`fonts/${f}.woff2`)];
+const C='promo-studio-4';
+const FILES=['./','index.html','app.css','manifest.webmanifest','js/media.js','js/gl.js','js/text.js','js/render.js','js/lyrics.js','js/export.js','js/app.js','vendor/mediabunny.min.js','vendor/mediabunny-aac-encoder.min.js','icons/icon-192.png',...['abril-fatface','alfa-slab-one','anton','archivo','archivo-black','audiowide','bagel-fat-one','black-ops-one','chango','chewy','fredoka','monoton','playfair-display','protest-revolution','racing-sans-one','rozha-one','sedgwick-ave-display','special-elite','trade-winds','vt323'].map(f=>`fonts/${f}.woff2`)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('promo-studio-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{

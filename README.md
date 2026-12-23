@@ -5,8 +5,12 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 
 - Findet Tempo, Kicks und Drop und schneidet die Clips im Takt
 - Szenen einzeln tauschen, sperren oder dauerhaft ausschließen
-- 10 Schriften, Text einfügen, mittippen oder automatisch erkennen (Sprachmodell kommt beim ersten Mal von huggingface.co)
-- Strobo, Zoom, Farbversatz, Wackeln, Farblooks
+- Text einfügen, mittippen oder automatisch erkennen (Sprachmodell kommt beim ersten Mal von huggingface.co)
+- 20 Schriftstile von Zeitung über Graffiti bis Eis, jeder in jeder Farbe, 22 Auftritte
+- 150 Bildeffekte, 44 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
+
+Die Effekte rechnet die Grafikkarte (WebGL, `js/gl.js`). Ein neuer Effekt ist dort eine Zeile:
+`id|Name|Gruppe|Merkmale|Rechnung`. Schriftstile stehen in `js/text.js`.
 
 Browser: Chrome oder Edge am Computer, Chrome auf Android, Safari ab iOS 16.4 auf dem iPhone.
 

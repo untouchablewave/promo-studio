@@ -20,7 +20,7 @@ async function renderVideo(S,A,mix,size,onProgress,signal){
   let w=size===720?720:1080,h=w/9*16,rate=w===1080?12e6:6e6;
   if(w===1080&&!await B.canEncodeVideo('avc',{width:w,height:h,bitrate:rate})){w=720;h=1280;rate=6e6}
   if(!await B.canEncodeVideo('avc',{width:w,height:h,bitrate:rate}))throw new Error('noencoder');
-  await Promise.all(STYLES.map(s=>document.fonts.load(`40px "${s.f}"`)));
+  await needStyle(S.style);
   const cv=newCanvas(w,h),g=makeStage(cv),FPS=30,N=Math.round(S.len*FPS);
   const out=new B.Output({format:new B.Mp4OutputFormat({fastStart:'in-memory'}),target:new B.BufferTarget()});
   const vs=new B.CanvasSource(cv,{codec:'avc',bitrate:rate,keyFrameInterval:1}),as=new B.AudioBufferSource({codec:'aac',bitrate:192000});
@@ -33,7 +33,7 @@ async function renderVideo(S,A,mix,size,onProgress,signal){
       const m=M.get(sc.clip),ts=[];
       for(let f=n;f<N&&f/FPS<sc.b-1e-4;f++)ts.push(f/FPS);
       if(sc===S.scenes[S.scenes.length-1])for(let f=n+ts.length;f<N;f++)ts.push(f/FPS);
-      const at=t=>clamp(sc.at+t-sc.a,0,Math.max(0,m?m.dur-.06:0));
+      const at=t=>m?Math.min(clipT(sc,t,m.dur),Math.max(0,m.dur-.06)):0;
       let it=null,dc=null;
       if(m&&m.demo==null){
         let r=readers.get(sc.clip);
@@ -54,5 +54,5 @@ async function renderVideo(S,A,mix,size,onProgress,signal){
     vs.close();await sound;await out.finalize();onProgress(1);
     return {blob:new Blob([out.target.buffer],{type:'video/mp4'}),w,h};
   }catch(e){try{await out.cancel()}catch(_){}throw e}
-  finally{readers.forEach(r=>r.close())}
+  finally{readers.forEach(r=>r.close());if(g.gl)g.gl.free()}
 }
