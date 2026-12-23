@@ -264,6 +264,7 @@ const PANELS={
       out.push(...ls.map((l,i)=>{const x=el('input',{type:'text',id:'l'+i});x.value=l.x;x.setAttribute('aria-label','Zeile '+(i+1));x.oninput=()=>edit(()=>l.x=x.value,'line'+i);x.onfocus=()=>{selL=i;if(l.t!=null&&!P.on)P.seek(l.t-S.start+.15)};
         return el('div',{className:'line'+(i===selL?' on':''),data:{i}},btn(l.t==null?'–':ft(l.t-S.start),()=>l.t!=null&&P.seek(l.t-S.start),'tm',{'aria-label':'Zu dieser Zeile springen'}),x,btn('✕',()=>{edit(()=>ls.splice(i,1));panel()},'ic',{'aria-label':'Zeile löschen'}))}),
         row(btn('Zeile dazu',()=>{edit(()=>{const t=S.start+P.t;ls.push({t,e:Math.min(t+4*beat(),S.start+S.len),x:'NEUE ZEILE'});sortL();selL=ls.findIndex(l=>l.t===t)});panel()}),btn('Neu mittippen',()=>{edit(()=>ls.forEach(l=>{l.t=l.e=null}));TAP.start()}),btn('Alles löschen',()=>{edit(()=>S.lines=[]);panel()})),
+        ...BULK.box(),
         un?para('Zeilen ohne Zeit erscheinen nicht im Video. Tippe sie mit „Neu mittippen“ ein.'):para('Unten in der Zeitleiste kannst du jede Zeile verschieben und an den Enden länger ziehen.'));
     }
     out.push(h3('Schrift'),g,h3('Einblenden'),picks([['zeile','Ganze Zeile'],['mit','Wort leuchtet mit'],['wort','Wort für Wort']],S.mode,v=>edit(()=>S.mode=v)),
@@ -285,6 +286,15 @@ function spread(l){
   return l.map((x,i)=>({t:t0+i*d,e:Math.min(S.start+S.len,t0+(i+1)*d),x}));
 }
 let markI=-2;function lineMark(){if(tab!=='text'||!P.on)return;const ts=S.start+P.t,i=S.lines.findIndex(l=>l.t!=null&&ts>=l.t&&ts<l.e);if(i===markI)return;markI=i;document.querySelectorAll('.line').forEach(d=>d.classList.toggle('on',+d.dataset.i===i))}
+// Alle Zeilen in einem Feld ändern, die Zeiten bleiben (praktisch nach dem Erkennen)
+const BULK={on:false,box(){
+  if(!this.on)return [row(btn('Alle Zeilen in einem Feld ändern',()=>{this.on=true;panel();$('bulk').focus()},'w'))];
+  const ta=el('textarea',{id:'bulk','aria-label':'Alle Textzeilen'});ta.value=S.lines.map(l=>l.x).join('\n');ta.rows=Math.min(12,S.lines.length+1);
+  return [para('Eine Zeile pro Einblendung. Zeile 1 behält die Zeit von Zeile 1 und so weiter.'),ta,row(btn('Übernehmen',()=>{
+    const n=ta.value.split('\n').map(x=>x.trim()).filter(Boolean),o=S.lines.length;this.on=false;
+    edit(()=>S.lines=n.map((x,i)=>S.lines[i]?{...S.lines[i],x}:{t:null,e:null,x}));panel();
+    say(n.length>o?`${n.length-o} neue Zeilen haben noch keine Zeit. Nimm „Neu mittippen“.`:'Text übernommen, die Zeiten sind geblieben.')},'go'),btn('Abbrechen',()=>{this.on=false;panel()}))];
+}};
 const TAP={on:false,
   start(){this.on=true;tab='text';P.stop();P.t=0;panel();$('panel').scrollTop=0;setTimeout(()=>P.play(),500)},
   hit(){if(!P.on&&P.t<S.len-.2)return void P.play();const i=S.lines.findIndex(l=>l.t==null);if(i<0)return TAP.end();const t=S.start+Math.max(0,P.t-.08),l=S.lines[i],pr=S.lines[i-1];l.t=t;l.e=Math.min(t+4,S.start+S.len);if(pr&&pr.e>t)pr.e=t;save();drawTL();if(i===S.lines.length-1)TAP.end();else panel()},
@@ -303,7 +313,7 @@ function drawOver(cv){
 const LYR={w:null,msg:'',p:0,
   box(){
     const lang=el('select',{id:'lang','aria-label':'Sprache'},new Option('Deutsch','german'),new Option('Englisch','english'));lang.value=this.lang||'german';lang.onchange=()=>this.lang=lang.value;
-    return [h3('Oder automatisch erkennen'),para(`Hört nur die ausgewählte Stelle ab. Beim ersten Mal wird das Sprachmodell geladen (${PHONE?'80':'250'} MB, am besten im WLAN).`),
+    return [h3('Oder automatisch erkennen'),para(`Hört nur die ausgewählte Stelle ab. Die Zeiten passen meist gut, die Wörter musst du oft korrigieren. Beim ersten Mal wird das Sprachmodell geladen (${PHONE?'80':'250'} MB, am besten im WLAN).`),
       this.w?el('div',{className:'pg'},el('div',{id:'lp',style:`width:${this.p*100}%`})):null,this.w?el('p',{id:'lm',textContent:this.msg}):null,
       row(el('div',{style:'flex:1 1 120px'},lang),btn(this.w?'Abbrechen':'Text erkennen',()=>this.w?this.stop():this.go(),'w'))].filter(Boolean)},
   tell(m,p){this.msg=m;this.p=p??this.p;if($('lm')){$('lm').textContent=m;$('lp').style.width=this.p*100+'%'}},
@@ -317,7 +327,7 @@ const LYR={w:null,msg:'',p:0,
       if(d.total)this.tell('Sprachmodell wird geladen: '+Math.round(d.load/1048576)+' MB',d.load/d.total);
       if(d.ready)this.tell('Ich höre mir die Stelle an …',.05);
       if(d.rows){got=got.concat(lyrClean(d.rows));this.tell('Ich höre mir die Stelle an …',d.done)}
-      if(d.end){if(got.length)edit(()=>{S.lines=got.map(l=>({t:l.t+s0,e:Math.min(end,Math.max(l.t+.4,l.e)+s0),x:l.x}));sortL()});this.stop(got.length?got.length+' Zeilen erkannt. Bitte prüfen, bei Techno wird oft etwas falsch verstanden.':'Kein Gesang erkannt. Füge den Text selbst ein.')}};
+      if(d.end){if(got.length)edit(()=>{S.lines=got.map(l=>({t:l.t+s0,e:Math.min(end,Math.max(l.t+.4,l.e)+s0),x:l.x}));sortL()});this.stop(got.length?got.length+' Zeilen erkannt. Die Zeiten passen meist, die Wörter bitte korrigieren.':'Kein Gesang erkannt. Füge den Text selbst ein.')}};
     try{const pcm=await lyrPcm(song,S.start,S.len+1.2);if(this.w===w)w.postMessage({pcm,model:PHONE?'Xenova/whisper-base':'Xenova/whisper-small',language:this.lang||'german'},[pcm.buffer])}catch(e){console.error(e);this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
   }};
 
