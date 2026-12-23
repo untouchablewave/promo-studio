@@ -12,50 +12,64 @@ async function decodeSong(file){
 }
 // Bassanteil in 10-ms-Schritten, daraus Tempo, Kick-Raster und Drops
 async function analyse(buf){
-  const SR=8000,oc=new OAC(1,Math.ceil(buf.duration*SR),SR),s=oc.createBufferSource();
-  s.buffer=buf;const f=oc.createBiquadFilter();f.type='lowpass';f.frequency.value=130;f.Q.value=.7;
-  s.connect(f);f.connect(oc.destination);s.start();
-  const d=(await oc.startRendering()).getChannelData(0),H=80,n=Math.floor(d.length/H);
-  const env=new Float32Array(n);
-  for(let i=0;i<n;i++){let e=0;for(let j=0;j<H;j++){const v=d[i*H+j];e+=v*v}env[i]=Math.sqrt(e/H)}
-  const on=new Float32Array(n);
-  for(let i=2;i<n;i++)on[i]=Math.max(0,env[i]-env[i-2]);
-  // Raster falten: das richtige Tempo sammelt alle Anschläge in einem Fach
-  const score=(bpm,B=48)=>{
-    const p=6000/bpm,bins=new Float32Array(B);
-    for(let i=0;i<n;i++)if(on[i]>0)bins[Math.floor((i%p)/p*B)%B]+=on[i];
-    let best=0,bi=0,sum=0;
-    for(let k=0;k<B;k++){const v=bins[k]+.6*(bins[(k+1)%B]+bins[(k+B-1)%B]);sum+=bins[k];if(v>best){best=v;bi=k}}
-    return {v:sum?best/sum:0,phase:(bi+.5)/B*p/100};
+  const SR=8000,oc=new OAC(2,Math.ceil(buf.duration*SR),SR),s=oc.createBufferSource(),mg=oc.createChannelMerger(2),mono=oc.createGain();
+  mono.channelCount=1;mono.channelCountMode='explicit';s.buffer=buf;s.connect(mono);
+  // links: Bass, rechts: der harte Anschlag des Kicks
+  [['lowpass',130],['highpass',150]].forEach(([t,f],i)=>{const q=oc.createBiquadFilter();q.type=t;q.frequency.value=f;q.Q.value=.7;mono.connect(q);q.connect(mg,0,i)});
+  mg.connect(oc.destination);s.start();
+  const r=await oc.startRendering();
+  const rms=(d,H)=>{const n=Math.floor(d.length/H),e=new Float32Array(n);for(let i=0;i<n;i++){let x=0;for(let j=0;j<H;j++){const v=d[i*H+j];x+=v*v}e[i]=Math.sqrt(x/H)}return e};
+  const rise=(e,k)=>{const o=new Float32Array(e.length);for(let i=k;i<e.length;i++)o[i]=Math.max(0,e[i]-e[i-k]);return o};
+  const env=rms(r.getChannelData(0),80),on=rise(env,2),hit=rise(rms(r.getChannelData(1),40),2);
+  // Raster falten: das richtige Tempo sammelt alle Anschläge in einem Fach. st = Schrittweite in Sekunden
+  const fold=(on,st,bpm,B)=>{
+    const p=60/bpm/st,bins=new Float32Array(B);let sum=0;
+    for(let i=0;i<on.length;i++)if(on[i]>0){bins[Math.floor((i%p)/p*B)%B]+=on[i];sum+=on[i]}
+    return {bins,sum};
   };
-  let bpm=140,top=-1;
-  const seek=(a,b,st)=>{let t=-1,x=a;for(let q=a;q<=b;q+=st){const s=score(q).v*(1-Math.abs(q-140)/900);if(s>t){t=s;x=q}}top=t;return x};
+  const score=(on,st,bpm,B)=>{
+    const {bins,sum}=fold(on,st,bpm,B);let best=0,bi=0;
+    for(let k=0;k<B;k++){const v=bins[k]+.6*(bins[(k+1)%B]+bins[(k+B-1)%B]);if(v>best){best=v;bi=k}}
+    return {v:sum?best/sum:0,phase:(bi+.5)/B*60/bpm};
+  };
+  const seek=(f,a,b,st)=>{let t=-1,x=a;for(let q=a;q<=b;q+=st){const v=f(q);if(v>t){t=v;x=q}}return x};
   const step=Math.max(.01,Math.min(.1,6/buf.duration));
-  bpm=seek(90,180,step);bpm=seek(bpm-step*2,bpm+step*2,step/10);
+  let bpm=seek(q=>score(on,.01,q,48).v*(1-Math.abs(q-140)/900),90,180,step);
+  bpm=seek(q=>score(on,.01,q,48).v+score(hit,.005,q,64).v,bpm-step*2,bpm+step*2,step/10);
   if(Math.abs(bpm-Math.round(bpm))<.06)bpm=Math.round(bpm);
   bpm=Math.round(bpm*100)/100;
-  const phase=score(bpm,96).phase%(60/bpm);
-  return {bpm,phase,env,dur:buf.duration,peaks:peaksOf(buf),...grid(env,bpm,phase,buf.duration)};
+  // Bass sagt ungefähr, wo der Kick liegt. Der Anschlag in der Nähe sagt es genau.
+  const p=60/bpm,B=Math.round(p/.005),c=score(on,.01,bpm,96).phase,{bins}=fold(hit,.005,bpm,B);
+  let phase=c,top=0,mid=0;for(const v of bins)mid+=v/B;
+  for(let k=0;k<B;k++){const t=k/B*p,d=Math.abs((t-c+p*1.5)%p-p/2);if(d>.1)continue;const v=(bins[k]+.5*bins[(k+1)%B])*(1-d*2);if(v>top){top=v;if(v>mid*2.5)phase=t}}
+  phase%=p;
+  return {bpm,phase,env,hit,dur:buf.duration,peaks:peaksOf(buf),...grid(env,hit,bpm,phase,buf.duration)};
 }
-function grid(env,bpm,phase,dur){
-  const p=60/bpm,N=Math.max(1,Math.floor((dur-phase)/p)+1),pow=new Float32Array(N),jump=new Float32Array(N);
+function grid(env,hit,bpm,phase,dur){
+  const p=60/bpm,N=Math.max(1,Math.floor((dur-phase)/p)+1),jump=new Float32Array(N),snapHit=new Float32Array(N),bass=new Float32Array(N);
   for(let b=0;b<N;b++){
-    const c=(phase+b*p)*100;let hi=0,lo=1e9;
-    for(let i=Math.max(0,Math.floor(c-3));i<c+9&&i<env.length;i++)hi=Math.max(hi,env[i]);
-    for(let i=Math.max(0,Math.floor(c-9));i<c-1&&i<env.length;i++)lo=Math.min(lo,env[i]);
-    pow[b]=hi;jump[b]=Math.max(0,hi-(lo>1e8?0:lo));
+    const t=phase+b*p,c=t*100;let hi=0,lo=1e9,s=0,n=0;
+    for(let i=Math.max(0,Math.floor(c-3));i<c+12&&i<env.length;i++)hi=Math.max(hi,env[i]);
+    for(let i=Math.max(0,Math.floor(c-9));i<c+3&&i<env.length;i++)lo=Math.min(lo,env[i]);
+    jump[b]=Math.max(0,hi-(lo>1e8?0:lo));
+    for(let i=Math.max(0,Math.round(c));i<c+p*100&&i<env.length;i++){s+=env[i];n++}
+    bass[b]=n?s/n:0;
+    for(let i=Math.max(0,Math.round(t*200)-5);i<t*200+6&&i<hit.length;i++)snapHit[b]=Math.max(snapHit[b],hit[i]);
   }
-  const ref=[...jump].sort((a,b)=>b-a)[Math.floor(N*.15)]||1e-6;
-  const kick=Array.from(jump,v=>v>ref*.4);
-  // Drop: vorher wenig, danach viele Kicks
-  const cand=[];
-  for(let b=1;b<N-8;b++){
-    const a=kick.slice(b,b+16).filter(Boolean).length/16,z=kick.slice(Math.max(0,b-8),b).filter(Boolean).length/Math.min(8,b);
-    if(kick[b]&&!kick[b-1])cand.push({b,s:a-z});
+  const q=(a,k)=>[...a].sort((x,y)=>y-x)[Math.floor(N*k)]||1e-6,rj=q(jump,.15),rh=q(snapHit,.15),rb=q(bass,.3);
+  const deep=Array.from(jump,v=>v>rj*.4);
+  // Blitz und Zoom: tiefer Kick, oder harter Anschlag, solange Bass läuft
+  const kick=deep.map((v,b)=>v&&bass[b]>rb*.25||snapHit[b]>rh*.45&&bass[b]>rb*.6);
+  // Drop: ab hier Kicks, die vorher fehlten, oder der Bass kommt nach einem Break zurück
+  const cand=[],avg=(a,i,j)=>{let s=0,n=0;for(let k=Math.max(0,i);k<j&&k<N;k++){s+=+a[k];n++}return n?s/n:0};
+  for(let b=4;b<N-8;b++){
+    const k=deep[b]&&!deep[b-1]?avg(deep,b,b+16)-avg(deep,b-8,b):0;
+    const r=bass[b]>rb*.7&&bass[b-1]<rb*.72?(Math.min(1,avg(bass,b,b+8)/rb)-avg(bass,b-3,b)/rb)*1.6:0;
+    if(Math.max(k,r)>.4)cand.push({b,s:Math.max(k,r)+.01*(b/N)});
   }
   cand.sort((x,y)=>y.s-x.s);
   const drops=[];
-  for(const c of cand)if(c.s>.4&&drops.every(d=>Math.abs(d-c.b)>24)&&drops.length<4)drops.push(c.b);
+  for(const c of cand)if(drops.every(d=>Math.abs(d-c.b)>=16)&&drops.length<4)drops.push(c.b);
   drops.sort((a,b)=>a-b);
   return {kick,drops,bar:(drops[0]||0)%4};
 }
@@ -127,13 +141,13 @@ async function loadClip(file,id){
   }catch(e){URL.revokeObjectURL(url);throw e}
   finally{v.removeAttribute('src');v.load();v.remove()}
 }
-// Bewertet Stellen: genug Licht und Kontrast zählt, schwarze oder ausgebrannte Bilder nicht
+// Bewertet Stellen: Licht und Kontrast zählen, schwarze, neblige oder ausgebrannte Bilder nicht
 function rate(th){
   for(const x of th){
-    const d=x.cv.getContext('2d').getImageData(0,0,TW,TH).data;let s=0,q=0,n=0;
-    for(let i=0;i<d.length;i+=16){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;s+=l;q+=l*l;n++}
-    const m=s/n,sd=Math.sqrt(Math.max(0,q/n-m*m));
-    x.score=clamp(m<.03?.05:.35+sd*3-(m>.7?(m-.7)*2:0),.05,1.3);
+    const d=x.cv.getContext('2d').getImageData(0,0,TW,TH).data;let s=0,q=0,n=0,hot=0,black=0;
+    for(let i=0;i<d.length;i+=16){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;s+=l;q+=l*l;n++;if(l>.9)hot++;if(l<.04)black++}
+    const m=s/n,sd=Math.sqrt(Math.max(0,q/n-m*m));x.m=m;
+    x.score=clamp((.35+sd*3)*(1-clamp((hot/n-.1)*2.6,0,.97))*(1-clamp((black/n-.55)*2.2,0,.97)),.02,1.3);
   }
 }
 const thumbAt=(m,t)=>m.thumbs.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);

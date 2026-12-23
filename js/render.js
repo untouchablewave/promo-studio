@@ -35,7 +35,7 @@ const PAINT={
     // Eiszapfen
     c.fillStyle=grad(c,y-s*.02,y+s*.3,[[0,'#f3fcff'],[1,'rgba(130,212,255,.55)']]);
     const n=Math.max(2,Math.round(wd/s*3.2));
-    for(let i=0;i<n;i++){const a=x+wd*(i+.25+rnd(i,wd)*.5)/n,b=s*(.05+rnd(i,7)*.2),r=s*.035;c.beginPath();c.moveTo(a-r,y-s*.01);c.quadraticCurveTo(a-r*.3,y+b*.5,a,y+b);c.quadraticCurveTo(a+r*.3,y+b*.5,a+r,y-s*.01);c.fill()}
+    for(let i=0;i<n;i++){const a=x+wd*(i+.25+rnd(i,wd)*.5)/n,b=s*(.05+rnd(i,7)*.2),r=s*.035;if(q.getImageData(Math.round(a-x+ox),Math.round(oy-s*.03),1,1).data[3]<128)continue;c.beginPath();c.moveTo(a-r,y-s*.01);c.quadraticCurveTo(a-r*.3,y+b*.5,a,y+b);c.quadraticCurveTo(a+r*.3,y+b*.5,a+r,y-s*.01);c.fill()}
   },
   glas(c,w,x,y,s,wd,hot){
     shadow(c,'rgba(0,0,0,.65)',s*.2,s*.05);c.lineWidth=s*.05;c.strokeStyle='rgba(255,255,255,.9)';c.strokeText(w,x,y);noShadow(c);
@@ -84,10 +84,13 @@ function sprite(words,sid,size,hot,k){
   const sp=s*(sid==='kasten'?.34:.3),lines=[];let cur=[],cw=0;
   words.forEach((w,i)=>{const x=m.measureText(w).width;if(cur.length&&cw+sp+x>max){lines.push({w:cur,l:cw});cur=[];cw=0}cur.push({w,i,x,o:cw+(cur.length?sp:0)});cw+=(cur.length>1?sp:0)+x});
   if(cur.length)lines.push({w:cur,l:cw});
-  const pad=s*.62,lh=s*st.lh,ww=Math.max(...lines.map(l=>l.l))+pad*2,hh=lh*(lines.length-1)+s+pad*2;
+  const pad=s*.62,lh=s*st.lh,ww=Math.max(...lines.map(l=>l.l))+pad*2;
+  // Umlaute in der unteren Zeile brauchen Luft nach oben
+  let yy=0;lines.forEach((l,r)=>{if(r)yy+=lh+(l.w.some(q=>/[ÄÖÜÅÉÈÊÁÀÂÍÓÔÚÛ]/.test(q.w))?s*.2:0);l.y=yy});
+  const hh=yy+s+pad*2;
   const cv=newCanvas(Math.ceil(ww*k),Math.ceil(hh*k)),c=cv.getContext('2d');
   c.scale(k,k);c.font=font();c.lineJoin='round';c.lineCap='round';c.textBaseline='alphabetic';
-  for(const pass of[false,true])lines.forEach((l,r)=>{for(const q of l.w)if((q.i===hot)===pass)PAINT[sid](c,q.w,(ww-l.l)/2+q.o,pad+s*.88+r*lh,s,q.x,pass)});
+  for(const pass of[false,true])lines.forEach(l=>{for(const q of l.w)if((q.i===hot)===pass)PAINT[sid](c,q.w,(ww-l.l)/2+q.o,pad+s*.88+l.y,s,q.x,pass)});
   o={cv,w:ww,h:hh};sprites.set(key,o);
   if(sprites.size>90)sprites.delete(sprites.keys().next().value);
   return o;
@@ -150,7 +153,11 @@ function drawFrame(g,S,A,sc,t,img){
     wash(a,'multiply','#0ff',1,w,h);c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(g.a,o,0);c.globalCompositeOperation='lighter';c.drawImage(g.tint,-o,0);c.globalCompositeOperation='source-over';
     if(gl){const q=Math.floor(t*20);for(let i=0;i<7;i++){const y=rnd(q,i)*h,hh=h*(.015+.06*rnd(q,i+20)),x=(rnd(q,i+40)-.5)*w*.35*gl;c.drawImage(g.a,0,y,w,hh,x,y,w,hh)}}
   }else c.drawImage(g.a,0,0);
-  if(kick&&fx.strobe>0&&ph<.3)wash(c,'source-over','#fff',.8*fx.strobe*(1-ph/.3)**1.6,w,h);
+  if(kick&&fx.strobe>0&&ph<.3){
+    // in hellen Szenen schwächer blitzen, sonst bleibt nur Weiß
+    const m=sc&&M.get(sc.clip),lum=m?thumbAt(m,sc.at+u*(sc.b-sc.a)).m||0:0;
+    wash(c,'source-over','#fff',.8*fx.strobe*clamp(1.3-lum*1.5,.3,1)*(1-ph/.3)**1.6,w,h);
+  }
   c.save();c.scale(k,k);
   if(S.showText)drawText(c,S,ts,k);
   c.restore();

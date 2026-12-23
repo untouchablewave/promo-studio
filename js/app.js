@@ -24,7 +24,7 @@ let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localSto
 const flush=()=>{try{localStorage.setItem('promo-studio',JSON.stringify(S))}catch(_){}};
 addEventListener('pagehide',flush);
 const keep=(k,f)=>DB.set(k,f).catch(()=>say('Zu wenig Speicher: Beim nächsten Öffnen musst du Song und Clips neu laden.'));
-function regrid(){if(A)Object.assign(A,grid(A.env,S.bpm,S.phase,A.dur))}
+function regrid(){if(A)Object.assign(A,grid(A.env,A.hit,S.bpm,S.phase,A.dur))}
 
 /* ---------- Schnitt ---------- */
 function bounds(){
