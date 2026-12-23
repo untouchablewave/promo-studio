@@ -6,7 +6,7 @@ let sayT;const say=x=>{$('say').textContent=x;$('say').classList.add('on');clear
 
 /* ---------- Zustand ---------- */
 let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,trPool:[],trLen:.3,gain:0,fade:1};
-let song=null,A=null,mix=null,mixKey='',tab='song',sel=0,selL=0,past=[],future=[],lastKey='',lastT=0,busy=false;
+let song=null,A=null,mix=null,mixKey='',tab='song',sel=0,selL=0,past=[],future=[],lastKey='',lastT=0,busy=false,opened=null;
 const beat=()=>60/S.bpm;
 function edit(fn,key){
   const now=Date.now();
@@ -187,7 +187,8 @@ new ResizeObserver(()=>drawTL()).observe($('scroll'));
 /* ---------- Dateien ---------- */
 const isAudio=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|aiff?|ogg)$/i.test(f.name);
 async function addSong(f){
-  if(busy)return;LYR.stop();busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
+  await opened;if(busy)return; // ein altes Projekt erst fertig öffnen, sonst überschreibt es den neuen Song
+  LYR.stop();busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
   try{
     const b=await decodeSong(f),an=await analyse(b);
     past=[];future=[];song=b;A=an;mixKey='';
@@ -202,7 +203,7 @@ async function addSong(f){
 }
 function dropDemo(){S.demo=false;S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.lines=[];S.scenes=[]}
 async function addClips(fs){
-  if(busy)return;busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
+  await opened;if(busy)return;busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
   const bg=LYR.w&&LYR.bg;if(bg)LYR.stop(); // Clips gehen vor, die Erkennung fängt danach neu an
   past=[];future=[];
   for(const f of fs){
@@ -455,7 +456,7 @@ const dlg=$('dlg');let job=null,outUrl='';
 dlg.addEventListener('cancel',e=>{if(job)e.preventDefault()});
 dlg.addEventListener('close',()=>{const v=dlg.querySelector('video');if(v)v.pause();if(outUrl){URL.revokeObjectURL(outUrl);outUrl=''}dlg.replaceChildren()});
 $('export').onclick=()=>{
-  P.stop();if(busy)return;
+  P.stop();if(busy)return say('Einen Moment, hier wird noch geladen.');
   const un=S.lines.some(l=>l.t==null);
   dlg.replaceChildren(h2('Video machen'),para(`${ft(S.len)} Minuten, Hochformat, 30 Bilder pro Sekunde, MP4 mit Ton.`),S.demo?para('Das ist noch das Beispiel. Lade erst deinen Song und deine Clips, wenn es dein eigenes Video werden soll.'):null,un?para('Einige Textzeilen haben noch keine Zeit und fehlen im Video.'):null,LYR.w?para('Der Songtext wird gerade noch erkannt. Warte kurz, sonst fehlt er im Video.'):null,
     !S.demo&&!S.lines.length&&!LYR.w?para('Im Video steht noch kein Text.'):null,!S.demo&&!S.lines.length&&!LYR.w?row(btn('Erst den Songtext erkennen',()=>{dlg.close();tab='text';SUB.text='zeilen';ui();LYR.go()},'w')):null,
@@ -511,7 +512,7 @@ async function demo(){
   S.lines=spread(['Licht aus','Bass an','Wir gehen nicht nach Haus','Noch ein Drop']);
 }
 async function boot(){
-  ui();histBtns();
+  busy=true;ui();histBtns();
   let old=null;try{old=JSON.parse(localStorage.getItem('promo-studio')||'null')}catch(_){}
   let ok=false;
   if(old&&!old.demo){
@@ -527,13 +528,13 @@ async function boot(){
   }
   if(!ok)await demo();
   try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k))DB.del(k)}catch(_){}
-  ui();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)say(c)}
+  busy=false;ui();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)say(c)}
   needStyle(S.style).then(()=>{P.show();warm()}).catch(()=>{});
 }
-boot();
+opened=boot().catch(e=>{console.error(e);busy=false});
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   // Beim allerersten Öffnen einmal still neu laden, damit die Texterkennung alle Rechenkerne nutzen darf. Nur solange noch niemand etwas angefasst hat
   let hands=false;addEventListener('pointerdown',()=>hands=true,{once:true,capture:true});addEventListener('keydown',()=>hands=true,{once:true,capture:true});
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{try{if(!self.crossOriginIsolated&&!hands&&S.demo&&!busy&&!sessionStorage.getItem('promo-iso')){sessionStorage.setItem('promo-iso','1');location.reload()}}catch(_){}});
+  navigator.serviceWorker.addEventListener('controllerchange',async()=>{await opened;try{if(!self.crossOriginIsolated&&!hands&&S.demo&&!busy&&!sessionStorage.getItem('promo-iso')){sessionStorage.setItem('promo-iso','1');location.reload()}}catch(_){}});
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
