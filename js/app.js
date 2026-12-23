@@ -5,7 +5,7 @@ const ft=s=>{s=Math.max(0,s);const m=Math.floor(s/60+1e-6);return m+':'+(Math.fl
 let sayT;const say=x=>{$('say').textContent=x;$('say').classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.remove('on'),4200)};
 
 /* ---------- Zustand ---------- */
-let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trRate:.35,trLen:.3,gain:0,fade:1};
+let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,trPool:[],trLen:.3,gain:0,fade:1};
 let song=null,A=null,mix=null,mixKey='',tab='song',sel=0,selL=0,past=[],future=[],lastKey='',lastT=0,busy=false;
 const beat=()=>60/S.bpm;
 function edit(fn,key){
@@ -15,7 +15,7 @@ function edit(fn,key){
 }
 function changed(){save();histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
 // Schriftbilder vorbereiten, damit beim Abspielen nichts stockt
-let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0;const go=()=>{if(P.on||i>=L.length)return;const x=L[i++].x,ws=S.upper?wordsOf(x):x.split(/\s+/).filter(Boolean);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
+let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0,j=0;const go=()=>{if(P.on||busy)return;if(j<S.scenes.length){while(j<S.scenes.length&&!warmScene(stage,S.scenes[j++]));warmT=setTimeout(go,20);return}if(i>=L.length)return;const x=L[i++].x,ws=S.upper?wordsOf(x):x.split(/\s+/).filter(Boolean);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
 function histBtns(){$('undo').disabled=!past.length;$('redo').disabled=!future.length}
 function travel(a,b){
   if(!a.length)return;const was=[S.bpm,S.phase].join();b.push(JSON.stringify(S));S=JSON.parse(a.pop());lastKey='';
@@ -58,22 +58,21 @@ function pick(d,prev,used){
 }
 /* Mischungen: welche Effekte und Übergänge die Automatik nimmt (Name*Gewicht) */
 const PACKS=[
-  ['mix','Bunt gemischt','basszoom*4 push*3 pull*2 pump*2 shake*2 rgb*2 chroma*2 glitch*2 glow*2 trails*2 mirror triple split prism laser aura outline duo fisheye echo radial vhs orbit snap*2 clone leak edges sort slice hand*2 stretch','whipl*2 whipu*2 zoomin*2 flash*2 cflash*2 glitch rgbslide spin burn slidel split shake'],
-  ['club','Club','basszoom*4 pump*3 push*2 laser*2 lighttunnel*2 aura*2 glow*3 trails*2 disco cstrobe duo*2 duopink camflash radial*2 spot rays prism mirror quad outline*2 colorburn','flash*2 cflash*3 zoomin*2 whipl whipu glowx wipeglow rgbslide'],
-  ['hart','Hart','shake*3 vib*2 snap*3 glitch*3 blocks*2 datamosh*2 channel*2 chroma*2 roll*2 bulge*2 stretch*2 negflash xray sort signal silhouette slice*2 shift shatter spinblur strobe','glitch*3 shake*2 strobo*2 blocks*2 rgbslide*2 tv mosh flash whipd'],
-  ['traum','Weich','breathe*3 dream*3 glow*2 leak*2 ghost*2 echo double*2 sweep*2 push*2 pull*2 hand*2 shutter orbit anamorph liquid tiltshift selfdouble slowmo*2','fade*3 blur*2 leak*2 luma*2 dissolve liquid glowx*2'],
-  ['retro','Retro','vhs*3 crt*2 film8*3 dust*2 camcorder*2 digicam*2 tvon misprint*2 projector strip polaroid leak filmburn rgb hand*2','tv*2 burn*3 roll*3 flash pixel'],
+  ['mix','Bunt gemischt','basszoom*4 push*3 pull*2 pump*2 shake*2 rgb*2 chroma*2 glitch*2 glow*2 trails*2 mirror triple split prism laser aura outline duo fisheye echo radial vhs orbit snap*2 clone leak edges sort slice hand*2 stretch','whipl*2 whipr*2 whipu*2 whipd zoomin*3 zoomout*2 cflash*2 flash glitch*2 rgbslide*2 spin*2 burn*2 slidel slideu split shake*2 cover turn mirror wipeglow*2 blur roll luma rip'],
+  ['club','Club','basszoom*4 pump*3 push*2 laser*2 lighttunnel*2 aura*2 glow*3 trails*2 disco cstrobe duo*2 duopink camflash radial*2 spot rays prism mirror quad outline*2 colorburn','cflash*3 zoomin*3 zoomout*2 whipl*2 whipr*2 whipu*2 glowx*2 wipeglow*3 rgbslide*2 flash spin luma mirror*2 circle leak'],
+  ['hart','Hart','shake*3 vib*2 snap*3 glitch*3 blocks*2 datamosh*2 channel*2 chroma*2 roll*2 bulge*2 stretch*2 negflash xray sort signal silhouette slice*2 shift shatter spinblur strobe','glitch*3 shake*3 strobo*2 blocks*2 rgbslide*2 tv mosh*2 flash whipd*2 whipl whipr zoomin*2 split*2 tiles'],
+  ['traum','Weich','breathe*3 dream*3 glow*2 leak*2 ghost*2 echo double*2 sweep*2 push*2 pull*2 hand*2 shutter orbit anamorph liquid tiltshift selfdouble slowmo*2','fade*3 blur*3 leak*2 luma*2 dissolve*2 liquid*2 glowx*2 zoomin circle'],
+  ['retro','Retro','vhs*3 crt*2 film8*3 dust*2 camcorder*2 digicam*2 tvon misprint*2 projector strip polaroid leak filmburn rgb hand*2','tv*2 burn*3 roll*3 flash pixel*2 leak*2 fade black slidel whipu'],
   ['grafik','Grafik','newsprint*3 edges*2 comic*2 sketch copy*2 paperrip*2 lines topo duo*2 duoice popart*2 frame split*2 triple grid4 chalk diag strips outline','rip*3 split*2 tiles wipeglow bars*2 cover*2 blinds clock'],
-  ['tempo','Tempo','ramp*3 stutter*3 rewind*2 stopmo*2 skip*2 slowmo*2 fast*2 basszoom*2 snap push motion*2','whipl*2 whipr*2 zoomin*2 zoomout spin*2 flash'],
-  ['clean','Schlicht','push*3 pull*3 basszoom pump hand*2 breathe*2','cut'],
+  ['tempo','Tempo','ramp*3 stutter*3 rewind*2 stopmo*2 skip*2 slowmo*2 fast*2 basszoom*2 snap push motion*2','whipl*2 whipr*2 whipu*2 whipd*2 zoomin*2 zoomout*2 spin*2 warp shake roll'],
+  ['clean','Schlicht','push*3 pull*3 basszoom pump hand*2 breathe*2','fade*3 blur*2 slidel slideu zoomin cover wipe'],
   ['own','Eigene Auswahl','','']];
 const drawLot=(list,not)=>{const o=list.map(x=>x.split('*')).map(([i,w])=>[i,+w||1]).filter(x=>!not.includes(x[0]));let r=Math.random()*o.reduce((a,x)=>a+x[1],0);for(const x of o)if((r-=x[1])<0)return x[0];return null};
-function autoFx(out){
-  const pk=PACKS.find(x=>x[0]===S.pack)||PACKS[0],own=S.pack==='own',L=(own?S.pool.filter(x=>!x.startsWith('t:')):pk[2].split(' ')).filter(Boolean),T=(own?S.pool.filter(x=>x.startsWith('t:')).map(x=>x.slice(2)):pk[3].split(' ')).filter(Boolean);
-  const few=(l,k)=>out.map(x=>x[k]).filter(v=>v&&v!=='none'&&v!=='cut').slice(l.length>1?-Math.min(9,Math.ceil(l.length*.45)):0); // nicht so schnell wiederholen
- 
-  return {fx:Math.random()<S.fxRate&&drawLot(L,L.length>1?few(L,'fx'):[])||'none',tr:out.length&&Math.random()<S.trRate&&drawLot(T,T.length>1?few(T,'tr'):[])||'cut'};
-}
+const lot=(L,out,k)=>drawLot(L,L.length>1?out.map(x=>x[k]).filter(v=>v&&v!=='none'&&v!=='cut').slice(-Math.min(9,Math.ceil(L.length*.45))):[]); // nicht so schnell wiederholen
+const packOf=()=>PACKS.find(x=>x[0]===S.pack)||PACKS[0];
+const autoTr=out=>out.length&&Math.random()<S.trRate&&lot(S.trPool.length?S.trPool:(packOf()[3]||PACKS[0][3]).split(' '),out,'tr')||'cut';
+const autoFx=out=>({fx:Math.random()<S.fxRate&&lot(S.pack==='own'?S.pool:packOf()[2].split(' '),out,'fx')||'none',tr:autoTr(out)});
+const retr=()=>S.scenes.forEach((s,i)=>{if(!s.lock)s.tr=autoTr(S.scenes.slice(0,i))});
 const refx=()=>S.scenes.forEach((s,i)=>{if(!s.lock)Object.assign(s,autoFx(S.scenes.slice(0,i)))});
 // neu=true mischt alles außer gesperrten Szenen neu, sonst bleiben vorhandene Szenen erhalten
 function cutScenes(neu){
@@ -88,14 +87,15 @@ function cutScenes(neu){
 const sceneAt=t=>{let i=S.scenes.findIndex(s=>t<s.b);return i<0?S.scenes.length-1:i};
 
 /* ---------- Vorschau ---------- */
-const stage=makeStage($('cv')),demoCv=newCanvas(270,480);
+const stage=makeStage($('cv')),demoCv=newCanvas(270,480),demoCv2=newCanvas(270,480);
 let AC=null;
-const P={on:false,t:0,node:null,pool:[],raf:0,end:null,
+const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
+  inTr(i){const s=S.scenes[i];return this.on&&i>0&&hasTr(s)&&this.t-s.a<trLen(S,s)},
   key:s=>s.clip+'|'+s.at.toFixed(3)+'|'+s.a.toFixed(3),
   get(i){
     const s=S.scenes[i],m=s&&M.get(s.clip);if(!m||m.demo!=null)return null;
     const k=this.key(s);let x=this.pool.find(p=>p.k===k);if(x)return x;
-    const cur=sceneAt(this.t),near=[cur,cur+1,cur+2].map(j=>S.scenes[j]).filter(Boolean).map(this.key);
+    const cur=sceneAt(this.t),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(this.key);
     if(this.pool.length<(PHONE?3:4)){x={v:mkVideo()};x.v.addEventListener('seeked',()=>{if(!P.on)P.paint()});x.v.addEventListener('loadeddata',()=>{if(!P.on)P.paint()});this.pool.push(x)}
     else x=this.pool.find(p=>!near.includes(p.k))||this.pool[0];
     x.v.pause();if(x.url!==m.url){x.url=m.url;x.v.src=m.url;x.v.load()}
@@ -104,7 +104,9 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,
   aim(x,t){if(Math.abs((x.want??-1)-t)<.01)return;x.want=t;try{x.v.currentTime=t}catch(_){}},
   paint(){
     if(!A||!S.scenes.length)return;
-    const t=this.t,i=sceneAt(t),s=S.scenes[i],m=M.get(s.clip);let img=null;
+    const t=this.t,i=sceneAt(t),s=S.scenes[i],m=M.get(s.clip),q=this.inTr(i)&&this.gap<45&&outRuns(S.scenes[i-1])?S.scenes[i-1]:null,mq=q&&M.get(q.clip);let img=null,out=null,y=null;
+    if(mq&&mq.demo!=null){demoDraw(mq.demo,demoCv2.getContext('2d'),outT(q,t,mq.dur),270,480);out={sc:q,img:{src:demoCv2,w:270,h:480}}}
+    else if(mq){y=this.pool.find(p=>p.k===this.key(q));const v=y&&y.v;if(v&&v.readyState>=2&&v.videoWidth&&!v.seeking){if(v.paused&&outT(q,t,mq.dur)<mq.dur-.1)v.play().catch(()=>{});out={sc:q,img:{src:v,w:v.videoWidth,h:v.videoHeight}}}}
     if(m&&m.demo!=null){demoDraw(m.demo,demoCv.getContext('2d'),clipT(s,t,m.dur),270,480);img={src:demoCv,w:270,h:480}}
     else if(m){
       const x=this.get(i),v=x.v,ex=clipT(s,t,m.dur),rt=clipRate(s,t);
@@ -112,9 +114,9 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,
       if(this.on){if(v.paused&&v.readyState>=2&&ex<m.dur-.1)v.play().catch(()=>{});if(!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-ex)>.3)v.currentTime=ex;x.want=-1}
       else{if(!v.paused)v.pause();this.aim(x,ex)}
       if(v.readyState>=2&&v.videoWidth&&!(v.seeking&&this.on))img={src:v,w:v.videoWidth,h:v.videoHeight};
-      if(this.on){this.get(i+1);this.get(i+2);for(const p of this.pool)if(p!==x&&!p.v.paused)p.v.pause()}
+      if(this.on){this.get(i+1);if(!(PHONE&&this.inTr(i)))this.get(i+2);for(const p of this.pool)if(p!==x&&p!==y&&!p.v.paused)p.v.pause()}
     }
-    drawFrame(stage,S,A,s,t,img,this.on);
+    drawFrame(stage,S,A,s,t,img,this.on,out);
     $('time').textContent=ft(t)+' / '+ft(S.len);
     $('head').style.left=t/S.len*100+'%';
     lineMark();
@@ -122,6 +124,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,
   show(){cancelAnimationFrame(this.raf);this.raf=requestAnimationFrame(()=>this.on?this.tick():this.paint())},
   tick(){
     if(!this.on)return;
+    const n=performance.now();if(this.last)this.gap+=(Math.min(200,n-this.last)-this.gap)*.05;this.last=n; // schafft das Gerät keine zwei Videos, bleibt der alte Clip im Übergang stehen (nur in der Vorschau)
     this.t=clamp(AC.currentTime-this.t0-(AC.outputLatency||0),0,S.len);
     if(this.end&&this.t>=this.end[1]){const [a,z,n,from]=this.end;this.stop();this.t=a;if(n>1){this.loop(from,z,a,n-1);return}this.show();return}
     if(AC.currentTime-this.t0>=S.len){this.stop();this.t=0;this.follow(true);return this.show()}
@@ -134,12 +137,13 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,
     const r=AC.state!=='running'?AC.resume():0;getMix();await r;
     if(this.on)return;
     if(this.t>S.len-.1)this.t=0;
+    const w0=performance.now();for(let i=sceneAt(this.t),k=0;k<4&&performance.now()-w0<700;k++)warmScene(stage,S.scenes[i+k]);
     this.node=AC.createBufferSource();this.node.buffer=mix;this.node.connect(AC.destination);
-    const at=AC.currentTime+.04;this.node.start(at,this.t);this.t0=at-this.t;this.on=true;ui();this.tick();
+    const at=AC.currentTime+.04;this.node.start(at,this.t);this.t0=at-this.t;this.on=true;this.last=0;ui();this.tick();
   },
   // kurz eine Stelle vorspielen und dorthin zurückkehren
   async loop(a,b,back,n){this.stop();a=clamp(a,0,S.len-.1);b=Math.min(b,S.len-.03);this.t=a;await this.play();this.end=[clamp(back,0,S.len-.02),b,n||Math.min(5,Math.ceil(1.7/Math.max(.2,b-a))),a]},
-  stop(){this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}if(this.on){this.on=false;this.pool.forEach(p=>{p.v.pause();p.want=-1});ui()}},
+  stop(){this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}if(this.on){this.on=false;this.pool.forEach(p=>{p.v.pause();p.want=-1});ui();warm()}},
   seek(t){const on=this.on;this.stop();this.t=clamp(t,0,S.len-.02);on?this.play():this.show()},
   drop(){this.pool.forEach(p=>{p.v.removeAttribute('src');p.v.load();p.v.remove()});this.pool=[]}
 };
@@ -159,7 +163,7 @@ function drawTL(){
   for(let x=0;x<w;x+=2){const v=A.peaks[Math.floor((S.start+x/w*S.len)*50)]||0;c.fillStyle='#7d62a3';c.fillRect(x,h/2-v*h*.46,1.4,Math.max(1,v*h*.92))}
   c.fillStyle='#a9e4ff';const p=beat();for(let b=Math.ceil((S.start-S.phase)/p);;b++){const t=S.phase+b*p-S.start;if(t>S.len)break;if(A.kick[b])c.fillRect(t/S.len*w-.75,h-5,2,5)}
   const R=$('rowS');R.textContent='';
-  S.scenes.forEach((s,i)=>{const m=M.get(s.clip),b=el('button',{type:'button',className:(i===sel?'on ':'')+(s.lock?'lk':''),title:'Szene '+(i+1),'aria-label':'Szene '+(i+1)+' bei '+ft(s.a)});
+  S.scenes.forEach((s,i)=>{const m=M.get(s.clip),b=el('button',{type:'button',className:(i===sel?'on ':'')+(s.lock?'lk ':'')+(hasTr(s)?'tr':''),title:'Szene '+(i+1),'aria-label':'Szene '+(i+1)+' bei '+ft(s.a)});
     b.style.left=s.a/S.len*100+'%';b.style.width=(s.b-s.a)/S.len*100+'%';
     if(m)b.style.backgroundImage=`url(${turl(thumbAt(m,s.at+(s.b-s.a)/2))})`;
     b.onclick=()=>{sel=i;tab='szene';if(P.on)P.stop();P.seek(s.a+.001);if(P.on)P.stop();document.body.classList.remove('full');drawTL();panel()};R.append(b)});
@@ -302,7 +306,7 @@ const PANELS={
     const step=n=>()=>{sel=clamp(sel+n,0,S.scenes.length-1);P.seek(S.scenes[sel].a+.001);drawTL();panel()};
     const nr=el('h2',{});nr.append(el('span',{textContent:'Szene '}),`${sel+1}`,el('span',{textContent:` von ${S.scenes.length}`}));const head=[el('div',{className:'nav'},btn('‹',step(-1),'ic',{disabled:!sel,'aria-label':'Vorige Szene'}),nr,btn('›',step(1),'ic',{disabled:sel===S.scenes.length-1,'aria-label':'Nächste Szene'}),seg('szene',[['bild','Bild'],['fx','Effekt'],['tr','Übergang']]))];
     const all=(k,v)=>()=>{edit(()=>S.scenes.forEach((x,i)=>{if(k!=='tr'||i){x[k]=v;if(k==='fx')x.k=s.k}}));say(k==='fx'?'Alle Szenen haben jetzt diesen Effekt.':'Alle Übergänge sind jetzt gleich.')};
-    if(SUB.szene==='fx'){if(CAT.fx==='t')CAT.fx='move';return [...head,chips('fx',FXCATS),
+    if(SUB.szene==='fx'){return [...head,chips('fx',FXCATS),
       fxGrid('fx',[{id:'none',n:'Ohne'}].concat(FX.filter(f=>f.c===CAT.fx&&f.id!=='none')),id=>id===(fxOf(s.fx)?s.fx:'none'),id=>{edit(()=>{s.fx=id;s.lock=true});panel();P.loop(s.a,Math.min(s.b,s.a+2.5),s.a+Math.min(.15,d/2))}),
       s.fx!=='none'&&!HOLD.includes(s.fx)?slider('Stärke',.2,1.5,.05,s.k??1,pct,v=>s.k=v):null,row(btn('Diesen Effekt auf alle Szenen',all('fx',s.fx),'w'))]}
     if(SUB.szene==='tr')return sel?[...head,chips('tr',TRCATS),fxGrid('tr',TR.filter(f=>f.c===CAT.tr),id=>id===(s.tr||'cut'),id=>{edit(()=>{s.tr=id;s.lock=true});panel();P.loop(s.a-.5,s.a+Math.max(.5,S.trLen+.25),s.a+.001)}),
@@ -348,15 +352,22 @@ const PANELS={
   },
   look(){
     const f=(k,n)=>slider(n,0,1,.05,S.fx[k]||0,pct,v=>S.fx[k]=v),o=(k,n)=>slider(n,0,1,.05,S.ov[k]||0,pct,v=>S.ov[k]=v),pm=(k,n)=>slider(n,-1,1,.05,S[k]||0,v=>(v>0?'+':'')+Math.round(v*100),v=>S[k]=v);
-    const out=[seg('look',[['auto','Mischung'],['kick','Kick'],['farbe','Farbe'],['film','Film']])];
+    const out=[seg('look',[['auto','Mischung'],['tr','Übergänge'],['kick','Kick'],['farbe','Farbe'],['film','Film']])];
     if(SUB.look==='kick')return [...out,para('Das passiert bei jedem erkannten Kick, im ganzen Video.'),f('strobe','Strobo'),f('zoom','Zoom-Schlag'),f('rgb','Farbversatz'),f('shake','Wackeln'),f('blur','Zoom-Unschärfe'),f('glitch','Glitch'),f('punch','Kontrast-Schlag'),f('color','Farbblitz'),f('stretch','Dehnen'),f('roll','Kippen'),f('wave','Druckwelle'),f('invert','Negativ-Blitz'),f('black','Schwarzblitz'),f('grey','Farbe raus'),f('dim','Rand dunkel'),
       h3('Wie oft?'),picks([[1,'Jeder Kick'],[2,'Jeder 2.'],[4,'Jeder 4.'],[8,'Jeder 8.']],S.fx.every||1,v=>edit(()=>S.fx.every=v)),h3('Farbe vom Farbblitz'),swatches(S.flash,false,(c,q)=>edit(()=>S.flash=c||'#a24dff',q&&'flash'),'Blitzfarbe')];
     if(SUB.look==='farbe')return [...out,fxGrid('look',LOOKS.map(l=>({id:l[0],n:l[1]})),id=>id===lookOf(S.look)[0],id=>{edit(()=>S.look=id);panel()}),h3('Feinheiten'),pm('bright','Helligkeit'),pm('con','Kontrast'),pm('sat','Sättigung')];
     if(SUB.look==='film')return [...out,para('Liegt durchgehend über dem ganzen Video.'),o('grain','Filmkorn'),o('vig','Dunkler Rand'),o('glow','Leuchten'),o('leak','Lichtlecks'),o('dust','Staub & Kratzer'),o('scan','Bildzeilen'),o('bars','Kinobalken')];
+    if(SUB.look==='tr'){
+      const tog=id=>{edit(()=>{S.trPool=S.trPool.includes(id)?S.trPool.filter(x=>x!==id):S.trPool.concat(id);if(!S.trRate)S.trRate=1;retr()});panel();const i=S.scenes.findIndex((s,k)=>k&&s.tr===id);if(i>0){const s=S.scenes[i];P.loop(s.a-.5,s.a+Math.max(.5,S.trLen+.25),s.a+.001)}};
+      return [...out,para(S.trPool.length?`${S.trPool.length} ausgewählt, nur diese kommen vor.`:'Passend zur Mischung. Oder selbst welche antippen:'),chips('tr',TRCATS),
+        fxGrid('tr',TR.filter(f=>f.c===CAT.tr&&f.id!=='cut'),id=>S.trPool.includes(id),tog),
+        S.trPool.length?row(btn('Auswahl leeren',()=>{edit(()=>{S.trPool=[];retr()});panel()})):null,
+        slider('Zwischen den Clips',0,1,.05,S.trRate,v=>v>=1?'jeder Wechsel':v?pct(v):'keine',v=>{S.trRate=v;retr()}),slider('Dauer',.1,.8,.02,S.trLen,v=>v.toFixed(2).replace('.',',')+' s',v=>S.trLen=v),row(btn('Übergänge neu würfeln',()=>edit(retr),'w'))];
+    }
     const own=S.pack==='own',tog=id=>{edit(()=>{S.pool=S.pool.includes(id)?S.pool.filter(x=>x!==id):S.pool.concat(id);refx()});panel()};
     return [...out,para('Welche Effekte soll die Automatik nehmen? Gesperrte Szenen bleiben, wie sie sind.'),picks(PACKS.map(x=>[x[0],x[1]]),S.pack,v=>{edit(()=>{S.pack=v;refx()});if(v!=='own'&&!P.on)P.play()}),
-      slider('Szenen mit Effekt',0,1,.05,S.fxRate,pct,v=>{S.fxRate=v;refx()}),slider('Szenen mit Übergang',0,1,.05,S.trRate,pct,v=>{S.trRate=v;refx()}),row(btn('Effekte neu würfeln',()=>edit(refx),'w')),
-      ...(own?[h3('Tippe an, was vorkommen darf'),para(S.pool.length?S.pool.length+' ausgewählt':'Noch nichts ausgewählt.'),chips('fx',FXCATS.concat([['t','Übergänge']])),CAT.fx==='t'?fxGrid('tr',TR.filter(t=>t.id!=='cut'),id=>S.pool.includes('t:'+id),id=>tog('t:'+id)):fxGrid('fx',FX.filter(x=>x.c===CAT.fx&&x.id!=='none'),id=>S.pool.includes(id),tog)]:[])];
+      slider('Szenen mit Effekt',0,1,.05,S.fxRate,pct,v=>{S.fxRate=v;refx()}),row(btn('Effekte neu würfeln',()=>edit(refx),'w')),
+      ...(own?[h3('Tippe an, was vorkommen darf'),para(S.pool.length?S.pool.length+' ausgewählt':'Noch nichts ausgewählt.'),chips('fx',FXCATS),fxGrid('fx',FX.filter(x=>x.c===CAT.fx&&x.id!=='none'),id=>S.pool.includes(id),tog)]:[])];
   }
 };
 const sortL=()=>S.lines.sort((a,b)=>(a.t??1e9)-(b.t??1e9));
@@ -447,7 +458,7 @@ async function make(size){
 let inst=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e});
 $('help').onclick=()=>{
   P.stop();const ios=/iPhone|iPad/.test(navigator.userAgent)||(PHONE&&/Mac/.test(navigator.platform)),li=(...a)=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
-  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Text einfügen, mittippen oder erkennen lassen. Unter „Schrift“ Stil und Farbe wählen.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
+  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Text einfügen, mittippen oder erkennen lassen. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
     h2('Als App'),para(ios?'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.':inst?'Dann liegt Promo-Studio wie eine normale App auf deinem Gerät.':'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'),
     row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){try{localStorage.removeItem('promo-studio');await DB.clear()}catch(_){}removeEventListener('pagehide',flush);clearTimeout(saveT);location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
   dlg.showModal();
@@ -477,7 +488,9 @@ async function boot(){
   if(old&&!old.demo){
     try{
       const f=await DB.get('song');
-      if(f){say('Dein letztes Projekt wird geöffnet …');song=await decodeSong(f);A=await analyse(song);S={...S,...old,fx:{...S.fx,...old.fx},ov:{...old.ov}};S.style=styleOf(S.style).id;S.scenes.forEach(x=>{if(x.fx==='whip'){x.fx='none';x.tr='whipu'}if(!fxOf(x.fx))x.fx='none'});regrid();
+      if(f){say('Dein letztes Projekt wird geöffnet …');song=await decodeSong(f);A=await analyse(song);S={...S,...old,fx:{...S.fx,...old.fx},ov:{...old.ov}};S.style=styleOf(S.style).id;S.scenes.forEach(x=>{if(x.fx==='whip'){x.fx='none';x.tr='whipu'}if(!fxOf(x.fx))x.fx='none'});
+        if(!(old.trV>=2)){S.trV=2;S.trRate=1;S.trPool=(S.pool||[]).filter(x=>x.startsWith('t:')).map(x=>x.slice(2));S.pool=(S.pool||[]).filter(x=>!x.startsWith('t:'));S.scenes.forEach((x,i)=>{if((!x.tr||x.tr==='cut')&&(!x.lock||x.tr===undefined))x.tr=autoTr(S.scenes.slice(0,i))})}
+        regrid();
         for(const c of S.clips){try{const b=await DB.get('clip:'+c.id);if(!b)throw 0;await loadClip(b,c.id)}catch(_){c.gone=true}}
         const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);cutScenes(false);ok=true;
         say(g?`${g} Clips konnten nicht wieder geladen werden. Bitte neu hinzufügen.`:'Dein letztes Projekt ist wieder da.')}

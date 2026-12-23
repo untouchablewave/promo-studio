@@ -7,7 +7,8 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 - Szenen einzeln tauschen, sperren oder dauerhaft ausschließen
 - Text einfügen, mittippen oder automatisch erkennen (Sprachmodell kommt beim ersten Mal von huggingface.co)
 - 20 Schriftstile von Zeitung über Graffiti bis Eis, jeder in jeder Farbe, 22 Auftritte
-- 150 Bildeffekte, 44 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
+- Übergänge an jedem Clipwechsel, automatisch oder selbst ausgesucht; beide Clips laufen dabei weiter
+- 150 Bildeffekte, 43 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
 
 Die Effekte rechnet die Grafikkarte (WebGL, `js/gl.js`). Ein neuer Effekt ist dort eine Zeile:
 `id|Name|Gruppe|Merkmale|Rechnung`. Schriftstile stehen in `js/text.js`.

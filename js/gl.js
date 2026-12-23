@@ -233,11 +233,15 @@ float ED(vec2 q,float w){vec2 o=w*vec2(AS,1.)/960.*vec2(1.,1.);o=vec2(w/540.,w/9
 vec3 V(vec2 q){vec2 g=floor(q),f=fract(q);float e=9.,h=9.;vec2 r=vec2(0.);for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec2 c=vec2(float(i),float(j));vec2 o=c+vec2(hs(g+c),hs(g+c+17.))-f;float l=dot(o,o);if(l<e){h=e;e=l;r=g+c;}else if(l<h)h=l;}return vec3(r,sqrt(h)-sqrt(e));}
 vec3 f(vec2 q){@}
 void main(){gl_FragColor=vec4(clamp(f(v),0.,1.),1.);}`;
-const GLEND=GLHEAD+`uniform sampler2D T,G;uniform float x;uniform vec4 M,K1,K2,K3,O1,O2;uniform vec3 g1,g2,g3,CF;
+// Übergang: mischt altes (A) und neues Bild (B). Eigener kleiner Schritt, damit er schnell bereit ist
+const GLTR=GLHEAD+`uniform sampler2D T,G;uniform float x;
 vec3 A(vec2 q){return texture2D(G,mr(q)).rgb;}vec3 B(vec2 q){return texture2D(T,mr(q)).rgb;}
 vec3 WH(vec2 q,vec2 w){float e=x*x*(3.-2.*x);vec3 c=vec3(0.);for(int i=0;i<12;i++){float z=e+((float(i)+hs(q*R))/12.-.5)*.24*sin(PI*x);vec2 y=q+w*z;float m=dot(y-.5,abs(w))*(w.x+w.y);c+=m<.5?A(y):B(y-w);}return c/12.;}
 vec3 f(vec2 q){float e=x*x*(3.-2.*x);@}
-vec3 X(vec2 q){return x>=1.?B(q):f(q);}
+void main(){gl_FragColor=vec4(clamp(f(v),0.,1.),1.);}`;
+// Schluss: Kick-Effekte, Farblook, Film
+const GLEND=GLHEAD+`uniform sampler2D T;uniform vec4 M,K1,K2,K3,O1,O2;uniform vec3 g1,g2,g3,CF;
+vec3 X(vec2 q){return texture2D(T,mr(q)).rgb;}
 void main(){vec2 q=v;
  float w=K2.y;if(w>0.)q.y=.5+(q.y-.5)/(1.+.5*w);
  if(K2.x!=0.)q=rt(q,K2.x);
@@ -271,12 +275,12 @@ function makeGL(w,h){
   const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const progs=new Map();
   const prog=(kind,id)=>{const key=kind+id;let o=progs.get(key);if(o)return o;
-    try{const src=(kind==='f'?GLFX:GLEND).replace('@',(kind==='f'?fxOf(id):trOf(id)).s),q=gl.createProgram(),fs=sh(gl.FRAGMENT_SHADER,src);gl.attachShader(q,vs);gl.attachShader(q,fs);gl.bindAttribLocation(q,0,'z');gl.linkProgram(q);if(!gl.getProgramParameter(q,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(q));o={q,l:{}};gl.deleteShader(fs)}
-    catch(e){if(gl.isContextLost())throw e;console.error('Effekt '+key,e.message);if(id==='none'||id==='cut')throw e;o=prog(kind,kind==='f'?'none':'cut')}
+    try{const src=kind==='e'?GLEND:(kind==='f'?GLFX:GLTR).replace('@',()=>(kind==='f'?fxOf(id):trOf(id)).s),q=gl.createProgram(),fs=sh(gl.FRAGMENT_SHADER,src);gl.attachShader(q,vs);gl.attachShader(q,fs);gl.bindAttribLocation(q,0,'z');gl.linkProgram(q);if(!gl.getProgramParameter(q,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(q));o={q,l:{}};gl.deleteShader(fs)}
+    catch(e){if(gl.isContextLost())throw e;console.error('Effekt '+key,e.message);if(kind==='e'||id==='none'||id==='cut')throw e;o=prog(kind,kind==='f'?'none':'cut')}
     progs.set(key,o);return o};
   const tex=()=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);for(const [k,v] of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);return x};
-  const src=tex(),buf3=[0,1,2].map(()=>{const x=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return {x,f}});
-  let [now,prev,last]=buf3;
+  const src=tex(),src2=tex(),buf3=[0,1,2,3].map(()=>{const x=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return {x,f}});
+  let [now,prev,last,spare]=buf3;
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.viewport(0,0,w,h);
   const run=(o,un,tx,to)=>{gl.useProgram(o.q);gl.bindFramebuffer(gl.FRAMEBUFFER,to);
     const loc=n=>n in o.l?o.l[n]:(o.l[n]=gl.getUniformLocation(o.q,n));
@@ -287,9 +291,15 @@ function makeGL(w,h){
     lost:()=>gl.isContextLost(),
     free(){const e=gl.getExtension('WEBGL_lose_context');if(e)e.loseContext()},
     test:()=>{const bad=[];for(const f of FX)if(f.id!=='none'&&prog('f',f.id)===prog('f','none'))bad.push(f.id);for(const f of TR)if(f.id!=='cut'&&prog('t',f.id)===prog('t','cut'))bad.push('t:'+f.id);return bad},
-    load(img){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)},
+    load(img,to=src){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,to);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)},
+    // im Übergang: die vorige Szene läuft mit ihrem eigenen Effekt weiter
+    old(img,fx,un){this.load(img,src2);run(prog('f',fx),{R:[w,h],...un,fl:1},{T:src2,H:last.x,G:src2},spare.f);[last,spare]=[spare,last]},
     // neue Szene: das letzte Ergebnis wird zum Bild, aus dem übergeblendet wird
     cut(){[prev,last]=[last,prev]},
-    draw(fx,tr,un,end){const base={R:[w,h],...un};run(prog('f',fx),{...base,fl:1},{T:src,H:prev.x,G:last.x},now.f);run(prog('t',tr),{...base,...end,fl:-1},{T:now.x,G:last.x},null);[now,prev]=[prev,now]}
+    // Programm schon vor dem ersten Einsatz übersetzen und einmal klein ausführen, damit beim Abspielen nichts hängt
+    warm(kind,id){const o=prog(kind,id);if(o.w)return false;o.w=1;gl.viewport(0,0,2,2);run(o,{R:[w,h],t:1,u:.5,a:.5,d:1,k:1,x:.5,fl:1},{T:src,H:prev.x,G:last.x},spare.f);gl.viewport(0,0,w,h);return true},
+    draw(fx,tr,un,end){const base={R:[w,h],...un};run(prog('f',fx),{...base,fl:1},{T:src,H:prev.x,G:last.x},now.f);
+      let pic=now;if(tr!=='cut'){run(prog('t',tr),{...base,x:end.x,fl:1},{T:now.x,G:last.x},spare.f);pic=spare}
+      run(prog('e',''),{...base,...end,fl:-1},{T:pic.x},null);[now,prev]=[prev,now]}
   };
 }
