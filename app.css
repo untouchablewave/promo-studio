@@ -84,6 +84,7 @@ textarea{min-height:110px;resize:vertical}
 #over{width:100%;height:72px;display:block;border-radius:8px;background:var(--bg);touch-action:none;cursor:grab;margin-bottom:10px}
 #bulk{margin-bottom:12px}
 #tap{width:100%;min-height:96px;font-size:20px;background:var(--ice);color:#07283a;margin-bottom:12px}
+.live{min-height:1.4em;color:var(--ink);font-weight:700}
 .pg{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin:0 0 12px}.pg div{height:100%;width:0;background:var(--acc)}
 #say{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--dark);font-weight:650;padding:11px 18px;border-radius:10px;max-width:min(92vw,520px);width:max-content;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #say.on{opacity:1}
@@ -116,3 +117,6 @@ header{padding:4px 8px 4px 14px;gap:0}#proj{display:none}header .go{padding:8px 
 @media(max-width:820px) and (max-height:620px){#rowT{display:none}#track{height:86px}}
 @media(max-height:480px) and (orientation:landscape){main{grid-template:minmax(0,1fr) auto/60px 150px minmax(0,1fr);grid-template-areas:"tabs view panel" "tl tl tl"}#rowT{display:none}#track{height:88px}#tabs{flex-direction:column;overflow-y:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.line.un input{box-shadow:inset 4px 0 0 #ffd84d;padding-left:14px}
+.line.un .tm{color:#ffd84d}

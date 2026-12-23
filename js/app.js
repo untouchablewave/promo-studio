@@ -168,13 +168,13 @@ function drawTL(){
     if(m)b.style.backgroundImage=`url(${turl(thumbAt(m,s.at+(s.b-s.a)/2))})`;
     b.onclick=()=>{sel=i;tab='szene';if(P.on)P.stop();P.seek(s.a+.001);if(P.on)P.stop();document.body.classList.remove('full');drawTL();panel()};R.append(b)});
   const T=$('rowT');T.textContent='';
-  S.lines.forEach((l,i)=>{if(l.t==null||l.e<S.start||l.t>S.start+S.len)return;
+  S.lines.forEach((l,i)=>{if(!inCut(S,l))return;
     const d=el('div',{className:i===selL?'on':'',title:l.x},el('b',{className:'l'}),l.x||'…',el('b',{className:'r'}));
     const pos=()=>{d.style.left=(l.t-S.start)/S.len*100+'%';d.style.width=Math.max(.6,(l.e-l.t)/S.len*100)+'%'};pos();
     d.onpointerdown=e=>{e.preventDefault();d.setPointerCapture(e.pointerId);const x0=e.clientX,t0=l.t,e0=l.e,side=e.target.className;let mv=false;
       d.onpointermove=q=>{const dt=(q.clientX-x0)/tr.offsetWidth*S.len;if(!mv){if(Math.abs(q.clientX-x0)<4)return;mv=true;past.push(JSON.stringify(S));future=[]}
         if(side!=='r')l.t=side==='l'?Math.min(e0-.2,t0+dt):t0+dt;if(side!=='l')l.e=side==='r'?Math.max(t0+.2,e0+dt):e0+dt;pos();if(!P.on)P.show()};
-      d.onpointerup=d.onpointercancel=()=>{d.onpointermove=d.onpointerup=d.onpointercancel=null;selL=i;tab='text';SUB.text='zeilen';if(!mv)P.seek(Math.max(0,l.t-S.start+.15));changed();panel()}};
+      d.onpointerup=d.onpointercancel=()=>{d.onpointermove=d.onpointerup=d.onpointercancel=null;if(side==='l'&&l.w)l.w=l.w.map(v=>Math.max(0,+(v-(l.t-t0)).toFixed(2)));selL=i;tab='text';SUB.text='zeilen';if(!mv)P.seek(Math.max(0,l.t-S.start+.15));changed();panel()}};
     T.append(d)});
   $('head').style.left=P.t/S.len*100+'%';
 }
@@ -187,7 +187,7 @@ new ResizeObserver(()=>drawTL()).observe($('scroll'));
 /* ---------- Dateien ---------- */
 const isAudio=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|aiff?|ogg)$/i.test(f.name);
 async function addSong(f){
-  if(busy)return;busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
+  if(busy)return;LYR.stop();busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
   try{
     const b=await decodeSong(f),an=await analyse(b);
     past=[];future=[];song=b;A=an;mixKey='';
@@ -195,14 +195,15 @@ async function addSong(f){
     Object.assign(S,{name:f.name.replace(/\.[^.]+$/,''),songKey:f.name+f.size,bpm:an.bpm,phase:an.phase,lines:[]});
     S.len=b.duration<=45?b.duration:25;setStart(b.duration<=45?0:an.drops.length?an.phase+an.drops[0]*60/an.bpm:0,true);
     keep('song',f);
-    say(`${String(an.bpm).replace('.',',')} BPM erkannt.`+(live().length?'':' Jetzt deine Clips laden.'));
+    say(`${String(an.bpm).replace('.',',')} BPM erkannt.`+(live().length?' Den Songtext holst du unter „Text“.':' Jetzt deine Clips laden.'));
     if(!live().length)tab='clips';
   }catch(e){console.error(e);say('Diesen Song kann der Browser nicht lesen. Probier MP3 oder WAV.')}
-  busy=false;ui();changed();panel();
+  busy=false;ui();changed();panel();if(live().length)LYR.auto();
 }
 function dropDemo(){S.demo=false;S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.lines=[];S.scenes=[]}
 async function addClips(fs){
   if(busy)return;busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
+  const bg=LYR.w&&LYR.bg;if(bg)LYR.stop(); // Clips gehen vor, die Erkennung fängt danach neu an
   past=[];future=[];
   for(const f of fs){
     say(`Clip ${++n} von ${fs.length} wird geladen …`);const id=uid();
@@ -210,7 +211,7 @@ async function addClips(fs){
   }
   busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(false)}
   say(bad.length?`${bad.length===1?bad[0]+' kann':bad.length+' Clips können'} hier nicht gelesen werden. Speichere sie als MP4 (H.264).`:ok+(ok===1?' Clip':' Clips')+' geladen und im Takt geschnitten.');
-  ui();changed();panel();
+  ui();changed();panel();if(bg)LYR.auto1='';if(ok||bg)LYR.auto();
 }
 $('fSong').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addSong(f)};
 $('fClip').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)addClips(f)};
@@ -289,7 +290,7 @@ const PANELS={
     const sh=d=>()=>{edit(()=>{S.phase=(S.phase+d+beat())%beat();regrid();cutScenes(false)},'shift');panel()};
     return [h2(S.demo?'Dein Song':S.name),row(btn(S.demo?'Song laden':'Anderen Song laden',()=>$('fSong').click(),'go')),
       h3('Welche Stelle?'),o,drops.length?row(...drops):null,row(btn('− Takt',mv(-4)),btn('− Schlag',mv(-1)),btn('+ Schlag',mv(1)),btn('+ Takt',mv(4))),
-      h3('Länge'),len,h3('Ton'),slider('Lauter',0,10,.5,S.gain,v=>'+'+String(v).replace('.',',')+' dB',v=>S.gain=v),slider('Ausblenden am Schluss',0,4,.1,S.fade,v=>String(v).replace('.',',')+' s',v=>S.fade=v),
+      h3('Länge'),len,...(S.demo||S.lines.length?[]:[h3('Songtext'),LYR.w?para('Wird gerade erkannt, zu sehen unter „Text“.'):row(btn('Text aus dem Song holen',()=>{tab='text';SUB.text='zeilen';ui();LYR.go()},'w'))]),h3('Ton'),slider('Lauter',0,10,.5,S.gain,v=>'+'+String(v).replace('.',',')+' dB',v=>S.gain=v),slider('Ausblenden am Schluss',0,4,.1,S.fade,v=>String(v).replace('.',',')+' s',v=>S.fade=v),
       h3('Tempo'),para('Sitzen die Schnitte neben dem Kick? Dann hier nachstellen. Die hellen Striche unter der Wellenform sind die erkannten Kicks.'),row(el('div',{style:'flex:1 1 110px'},bpm),btn('÷ 2',()=>setB(S.bpm/2)),btn('× 2',()=>setB(S.bpm*2))),row(btn('Früher',sh(-.01),'w'),btn('Später',sh(.01),'w'))];
   },
   clips(){
@@ -339,13 +340,17 @@ const PANELS={
     if(!ls.length){
       const ta=el('textarea',{id:'lyr',placeholder:'Songtext hier einfügen, eine Zeile pro Einblendung'});
       const use=()=>ta.value.split(/\n+/).map(x=>x.trim()).filter(x=>x&&!/^[\[(].*[\])]$/.test(x));
-      out.push(ta,row(btn('Gleichmäßig verteilen',()=>{const l=use();if(!l.length)return say('Füge zuerst den Text ein.');edit(()=>S.lines=spread(l));panel()},'go'),btn('Im Takt mittippen',()=>{const l=use();if(!l.length)return say('Füge zuerst den Text ein.');edit(()=>S.lines=l.map(x=>({t:null,e:null,x})));TAP.start()},'w')),
-        ...LYR.box());
+      if(!S.demo||LYR.w)out.push(...LYR.box(),h3('Oder selbst einfügen'));
+      out.push(ta,row(btn('Gleichmäßig verteilen',()=>{const l=use();if(!l.length)return say('Füge zuerst den Text ein.');edit(()=>S.lines=spread(l));panel()},'go'),btn('Im Takt mittippen',()=>{const l=use();if(!l.length)return say('Füge zuerst den Text ein.');edit(()=>S.lines=l.map(x=>({t:null,e:null,x})));TAP.start()},'w')));
+      if(S.demo&&!LYR.w)out.push(para('Lade deinen Song, dann kann der Text auch automatisch erkannt werden.'));
     }else{
-      out.push(...ls.map((l,i)=>{const x=el('input',{type:'text',id:'l'+i});x.value=l.x;x.setAttribute('aria-label','Zeile '+(i+1));x.oninput=()=>edit(()=>l.x=x.value,'line'+i);x.onfocus=()=>{selL=i;if(l.t!=null&&!P.on)P.seek(l.t-S.start+.15)};
-        return el('div',{className:'line'+(i===selL?' on':''),data:{i}},btn(l.t==null?'–':ft(l.t-S.start),()=>l.t!=null&&P.seek(l.t-S.start),'tm',{'aria-label':'Zu dieser Zeile springen'}),x,btn('✕',()=>{edit(()=>ls.splice(i,1));panel()},'ic',{'aria-label':'Zeile löschen'}))}),
-        row(btn('Zeile dazu',()=>{edit(()=>{const t=S.start+P.t;ls.push({t,e:Math.min(t+4*beat(),S.start+S.len),x:'NEUE ZEILE'});sortL();selL=ls.findIndex(l=>l.t===t)});panel()}),btn('Neu mittippen',()=>{edit(()=>ls.forEach(l=>{l.t=l.e=null}));TAP.start()}),btn('Alles löschen',()=>{edit(()=>S.lines=[]);panel()})),
-        ...BULK.box(),
+      const here=l=>l.t==null||inCut(S,l),off=ls.filter(l=>!here(l)).length;
+      if(ls.some(l=>l.u&&here(l)))out.push(para('Bei den gelb markierten Zeilen war sich die Erkennung nicht sicher. Tipp auf die Zeit zum Anhören und korrigier sie, gleiche Zeilen ändern sich mit.'));
+      out.push(...ls.map((l,i)=>{if(!here(l))return null;const x=el('input',{type:'text',id:'l'+i});x.value=l.x;x.setAttribute('aria-label','Zeile '+(i+1));x.oninput=()=>{edit(()=>{l.x=x.value;delete l.u},'line'+i);x.parentNode.classList.remove('un')};x.onchange=()=>{const a=norm(x.dataset.alt||''),same=a&&a!==norm(l.x)?ls.filter(q=>q!==l&&norm(q.x)===a):[];x.dataset.alt=l.x;if(!same.length)return;edit(()=>same.forEach(q=>{q.x=l.x;delete q.u}),'line'+i);ls.forEach((q,k)=>{const y=$('l'+k);if(y){y.value=q.x;y.parentNode.classList.toggle('un',!!q.u)}});say(same.length===1?'Die gleiche Zeile an der anderen Stelle ist auch geändert.':`Die gleiche Zeile ist an ${same.length} weiteren Stellen auch geändert.`)};x.onfocus=()=>{x.dataset.alt=l.x;selL=i;if(l.t!=null&&!P.on)P.seek(l.t-S.start+.15)};
+        return el('div',{className:'line'+(i===selL?' on':'')+(l.u?' un':''),data:{i}},btn(l.t==null?'–':ft(l.t-S.start),()=>{if(l.t!=null)P.loop(Math.max(0,l.t-S.start-.15),Math.min(S.len,l.e-S.start+.15),l.t-S.start+.2)},'tm',{'aria-label':'Diese Zeile anhören',title:'Anhören'}),x,btn('✕',()=>{edit(()=>ls.splice(i,1));panel()},'ic',{'aria-label':'Zeile löschen'}))}).filter(Boolean),
+        off?para(off===ls.length?'In der ausgewählten Stelle steht noch kein Text. Hol ihn unten mit „Neu erkennen“.':off===1?'Eine Zeile liegt außerhalb der ausgewählten Stelle.':`${off} Zeilen liegen außerhalb der ausgewählten Stelle.`):null,
+        row(btn('Zeile dazu',()=>{edit(()=>{const t=S.start+P.t;ls.push({t,e:Math.min(t+4*beat(),S.start+S.len),x:'NEUE ZEILE'});sortL();selL=ls.findIndex(l=>l.t===t)});panel()}),btn('Neu mittippen',()=>{edit(()=>{if(off<ls.length)S.lines=ls.filter(here);S.lines.forEach(l=>{l.t=l.e=null;delete l.w})});TAP.start()}),btn('Alles löschen',()=>{edit(()=>S.lines=[]);panel()})),
+        ...BULK.box(),...LYR.box(),
         un?para('Zeilen ohne Zeit erscheinen nicht im Video. Tippe sie mit „Neu mittippen“ ein.'):para('Unten in der Zeitleiste kannst du jede Zeile verschieben und an den Enden länger ziehen.'));
     }
     return out;
@@ -401,40 +406,64 @@ function drawOver(cv){
 }
 
 /* ---------- Liedtext erkennen ---------- */
-const LYR={w:null,msg:'',p:0,
+const LOWMEM='Die Texterkennung braucht mehr Speicher, als dieses Gerät frei hat. Schließ andere Tabs und Apps, mach sie am Computer oder füge den Text ein.';
+const LYR={w:null,msg:'',live:'',p:0,
+  // Merker: Ist die Seite beim letzten Mal mitten in der Erkennung abgestürzt?
+  mark(v){try{v?localStorage.setItem('promo-lyrrun','1'):localStorage.removeItem('promo-lyrrun')}catch(_){}},
+  crashed(){let v=null;try{v=localStorage.getItem('promo-lyrrun')}catch(_){}this.mark();if(v)this.own(false);return v?LOWMEM:''},
+  // Darf die Erkennung von allein starten? Nach einem Absturz erst wieder, wenn sie einmal geklappt hat
+  own(v){try{if(v===undefined)return !localStorage.getItem('promo-lyrno');v?localStorage.removeItem('promo-lyrno'):localStorage.setItem('promo-lyrno','1')}catch(_){}return true},
   box(){
-    const lang=el('select',{id:'lang','aria-label':'Sprache'},new Option('Deutsch','german'),new Option('Englisch','english'));lang.value=this.lang||'german';lang.onchange=()=>this.lang=lang.value;
-    return [h3('Oder automatisch erkennen'),para(`Hört nur die ausgewählte Stelle ab. Die Zeiten passen meist gut, die Wörter musst du oft korrigieren. Beim ersten Mal wird das Sprachmodell geladen (${PHONE?'80':'250'} MB, am besten im WLAN).`),
-      this.w?el('div',{className:'pg'},el('div',{id:'lp',style:`width:${this.p*100}%`})):null,this.w?el('p',{id:'lm',textContent:this.msg}):null,
-      row(el('div',{style:'flex:1 1 120px'},lang),btn(this.w?'Abbrechen':'Text erkennen',()=>this.w?this.stop():this.go(),'w'))].filter(Boolean)},
-  tell(m,p){this.msg=m;this.p=p??this.p;if($('lm')){$('lm').textContent=m;$('lp').style.width=this.p*100+'%'}},
-  stop(m){if(this.w)this.w.terminate();this.w=null;if(m)say(m);if(tab==='text')panel()},
-  async go(){
-    P.stop();const u=URL.createObjectURL(new Blob([LYR_WORKER],{type:'text/javascript'})),s0=S.start,end=S.start+S.len,w=this.w=new Worker(u,{type:'module'});let got=[];
-    this.msg='Song wird vorbereitet …';this.p=0;panel();
-    w.onerror=()=>this.w===w&&this.stop('Die Erkennung konnte nicht starten. Prüfe deine Internetverbindung.');
-    w.onmessage=({data:d})=>{if(this.w!==w)return;
-      if(d.err){console.error(d.err);return this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
-      if(d.total)this.tell('Sprachmodell wird geladen: '+Math.round(d.load/1048576)+' MB',d.load/d.total);
-      if(d.ready)this.tell('Ich höre mir die Stelle an …',.05);
-      if(d.rows){got=got.concat(lyrClean(d.rows));this.tell('Ich höre mir die Stelle an …',d.done)}
-      if(d.end){if(got.length)edit(()=>{S.lines=got.map(l=>({t:l.t+s0,e:Math.min(end,Math.max(l.t+.4,l.e)+s0),x:l.x}));sortL()});this.stop(got.length?got.length+' Zeilen erkannt. Die Zeiten passen meist, die Wörter bitte korrigieren.':'Kein Gesang erkannt. Füge den Text selbst ein.')}};
-    try{const pcm=await lyrPcm(song,S.start,S.len+1.2);if(this.w===w)w.postMessage({pcm,model:PHONE?'Xenova/whisper-base':'Xenova/whisper-small',language:this.lang||'german'},[pcm.buffer])}catch(e){console.error(e);this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
+    const has=S.lines.length>0,run=[el('div',{className:'pg'},el('div',{id:'lp',style:`width:${this.p*100}%`})),el('p',{id:'lm',textContent:this.msg}),el('p',{id:'ll',className:'live',textContent:this.live}),row(btn('Abbrechen',()=>this.stop(),'w'))];
+    if(this.w)return [h3('Songtext wird erkannt'),...run];
+    const lang=el('select',{id:'lang','aria-label':'Sprache'},new Option('Deutsch','german'),new Option('Englisch','english'));lang.value=S.lang||'german';lang.onchange=()=>{S.lang=lang.value;save()};
+    return [h3(has?'Nochmal aus dem Song holen':'Text aus dem Song holen'),has?null:para('Trennt die Stimme vom Beat, hört die ausgewählte Stelle ab und setzt jedes Wort auf seine Zeit.'),
+      row(el('div',{style:'flex:1 1 120px'},lang),btn(has?'Neu erkennen':'Text erkennen',()=>this.go(),has?'w':'go')),
+      has?null:para(`Lädt beim ersten Mal 800 MB, also am besten im WLAN. Danach liegt es auf dem Gerät und eine Erkennung dauert ein paar Minuten.${PHONE?' Braucht ein neueres Handy, sonst nimm den Computer.':''}`)].filter(Boolean)},
+  tell(m,p){this.msg=m;this.p=p??this.p;if($('lm')){$('lm').textContent=m;$('lp').style.width=this.p*100+'%';$('ll').textContent=this.live}},
+  // Bildschirm anlassen: Geht das Handy schlafen, hält der Browser die Erkennung an
+  awake(on){try{if(on)navigator.wakeLock.request('screen').then(l=>{if(this.w)this.lock=l;else l.release()}).catch(()=>{});else if(this.lock){this.lock.release();this.lock=null}}catch(_){}},
+  stop(m){if(this.w&&this.w.terminate)this.w.terminate();this.w=this.job=null;this.live='';this.mark();this.awake();if(m)say(m);if(tab==='text'||tab==='song')panel()},
+  // Am Computer von allein, sobald Song und Clips da sind, aber nur wenn das Modell schon auf dem Gerät liegt und einmal je Song
+  async auto(){const ok=()=>!this.w&&!busy&&!S.lines.length&&!S.demo&&this.auto1!==S.songKey;if(PHONE||!song||!ok()||!this.own()||!await lyrCached()||!ok())return;this.go(true)},
+  async go(bg){
+    if(this.w)return;if(!bg)P.stop();const key=this.auto1=S.songKey,s0=S.start,len=S.len,job=this.job={};let got=[],env=null;this.w={};this.bg=bg;
+    this.msg='Song wird vorbereitet …';this.live='';this.p=0;this.mark(1);try{navigator.storage.persist().catch(()=>{})}catch(_){} // Modell und Projekt nicht wegwerfen, wenn der Platz knapp wird
+    if(!bg||tab==='text')panel();this.awake(true);
+    // Zwischen zwei Schritten kurz warten, bis der Browser den Speicher des vorigen freigegeben hat
+    const run=(data,give)=>{const old=this.w&&this.w.terminate&&this.w;if(old)old.terminate();this.w={};setTimeout(()=>{if(this.job!==job)return;const w=this.w=new Worker(URL.createObjectURL(new Blob([LYR_WORKER],{type:'text/javascript'})),{type:'module'});
+      w.onerror=()=>this.w===w&&this.stop('Die Erkennung konnte nicht starten. Prüfe deine Internetverbindung.');w.onmessage=({data:d})=>this.w===w&&on(d);w.postMessage({...data,voice:LYRM.voice,model:LYRM.model,enc:LYRM.enc,language:S.lang||'german'},give)},old?700:0)};
+    const step=['Schritt 1 von 3: Stimme vom Beat trennen …','Schritt 2 von 3: Zuhören …','Schritt 3 von 3: Text aufschreiben …'],all=LYRM.mb.reduce((a,b)=>a+b,0),grid=beat()*(32*beat()>16?16:32);
+    const on=d=>{
+      if(d.voice){env=d.env;return run({pcm:d.voice,grid},[d.voice.buffer])}
+      if(d.heard)return run({heard:d.heard},d.heard.filter(x=>x.h).map(x=>x.h.buffer));
+      if(d.err){console.error(d.err);if(d.net)return this.stop('Das Sprachmodell konnte gerade nicht geladen werden. Prüfe dein Internet und probier es in ein paar Minuten nochmal.');if(/memory|alloc|buffer|^\d+$|undefined/i.test(d.err))return this.stop(LOWMEM);return this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
+      if(d.load!=null){const m=Math.min(d.load/1048576,LYRM.mb[d.part])+LYRM.mb.slice(0,d.part).reduce((a,b)=>a+b,0);this.tell(`Sprachmodell wird geladen: ${Math.round(m)} von ${all} MB`,m/all)}
+      if(d.split!=null)this.tell(step[0],d.split*.55);
+      if(d.hear!=null)this.tell(step[1],.55+d.hear*.17);
+      if(d.ready)this.tell(step[2],.72);
+      if(d.live!=null){this.live=d.live.trim().slice(-90);this.tell(step[2])}
+      if(d.done!=null)this.tell(this.msg,Math.max(this.p,.72+d.done*.28));
+      if(d.rows)got=got.concat(d.rows);
+      if(d.end){this.own(true);const L=S.songKey===key?lyrLines(got,len,env):[];if(L.length)edit(()=>{S.lines=L.map(l=>({...l,t:l.t+s0,e:l.e+s0}));S.showText=true;sortL()});const V=S.lines.filter(l=>inCut(S,l));this.stop(L.length?`Songtext erkannt: ${V.length===1?'1 Zeile':V.length+' Zeilen'}. Lies kurz drüber${V.some(l=>l.u)?', vor allem die gelb markierten':''}.`:'Kein Gesang erkannt. Füge den Text selbst ein.')}};
+    try{await new Promise(r=>setTimeout(r,60));const ch=[0,1].map(i=>resample(song.getChannelData(Math.min(i,song.numberOfChannels-1)),song.sampleRate,44100,s0,len+1.2));if(this.job===job)run({song:ch},ch.map(x=>x.buffer))}catch(e){console.error(e);this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
   }};
+document.addEventListener('visibilitychange',()=>{if(LYR.w){LYR.mark(!document.hidden);if(!document.hidden)LYR.awake(true)}});addEventListener('pagehide',()=>LYR.mark());
 
 /* ---------- Fertiges Video ---------- */
 const dlg=$('dlg');let job=null,outUrl='';
 dlg.addEventListener('cancel',e=>{if(job)e.preventDefault()});
 dlg.addEventListener('close',()=>{const v=dlg.querySelector('video');if(v)v.pause();if(outUrl){URL.revokeObjectURL(outUrl);outUrl=''}dlg.replaceChildren()});
 $('export').onclick=()=>{
-  P.stop();LYR.stop();if(busy)return;
+  P.stop();if(busy)return;
   const un=S.lines.some(l=>l.t==null);
-  dlg.replaceChildren(h2('Video machen'),para(`${ft(S.len)} Minuten, Hochformat, 30 Bilder pro Sekunde, MP4 mit Ton.`),S.demo?para('Das ist noch das Beispiel. Lade erst deinen Song und deine Clips, wenn es dein eigenes Video werden soll.'):null,un?para('Einige Textzeilen haben noch keine Zeit und fehlen im Video.'):null,
+  dlg.replaceChildren(h2('Video machen'),para(`${ft(S.len)} Minuten, Hochformat, 30 Bilder pro Sekunde, MP4 mit Ton.`),S.demo?para('Das ist noch das Beispiel. Lade erst deinen Song und deine Clips, wenn es dein eigenes Video werden soll.'):null,un?para('Einige Textzeilen haben noch keine Zeit und fehlen im Video.'):null,LYR.w?para('Der Songtext wird gerade noch erkannt. Warte kurz, sonst fehlt er im Video.'):null,
+    !S.demo&&!S.lines.length&&!LYR.w?para('Im Video steht noch kein Text.'):null,!S.demo&&!S.lines.length&&!LYR.w?row(btn('Erst den Songtext erkennen',()=>{dlg.close();tab='text';SUB.text='zeilen';ui();LYR.go()},'w')):null,
     row(btn('Volle Qualität (1080p)',()=>make(1080),'go'),btn('Schneller (720p)',()=>make(720),'w')),row(btn('Zurück',()=>dlg.close(),'w')));
   [...dlg.childNodes].forEach(n=>n.nodeType===3&&n.remove());dlg.showModal();
 };
 async function make(size){
-  const bar=el('div'),m=el('p',{textContent:'Wird vorbereitet …'}),ctl=new AbortController();job=ctl;busy=true;P.drop();
+  const bar=el('div'),m=el('p',{textContent:'Wird vorbereitet …'}),ctl=new AbortController();LYR.stop();job=ctl;busy=true;P.drop();
   dlg.replaceChildren(h2('Dein Video entsteht'),el('div',{className:'pg'},bar),m,para(PHONE?'Lass die Seite offen und das Display an.':'Lass dieses Fenster offen.'),row(btn('Abbrechen',()=>ctl.abort(),'w')));
   let lock=null;try{lock=await navigator.wakeLock.request('screen')}catch(_){}
   const t0=performance.now();
@@ -458,7 +487,7 @@ async function make(size){
 let inst=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e});
 $('help').onclick=()=>{
   P.stop();const ios=/iPhone|iPad/.test(navigator.userAgent)||(PHONE&&/Mac/.test(navigator.platform)),li=(...a)=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
-  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Text einfügen, mittippen oder erkennen lassen. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
+  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
     h2('Als App'),para(ios?'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.':inst?'Dann liegt Promo-Studio wie eine normale App auf deinem Gerät.':'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'),
     row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){try{localStorage.removeItem('promo-studio');await DB.clear()}catch(_){}removeEventListener('pagehide',flush);clearTimeout(saveT);location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
   dlg.showModal();
@@ -498,8 +527,13 @@ async function boot(){
   }
   if(!ok)await demo();
   try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k))DB.del(k)}catch(_){}
-  ui();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();
+  ui();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)say(c)}
   needStyle(S.style).then(()=>{P.show();warm()}).catch(()=>{});
 }
 boot();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  // Beim allerersten Öffnen einmal still neu laden, damit die Texterkennung alle Rechenkerne nutzen darf. Nur solange noch niemand etwas angefasst hat
+  let hands=false;addEventListener('pointerdown',()=>hands=true,{once:true,capture:true});addEventListener('keydown',()=>hands=true,{once:true,capture:true});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{try{if(!self.crossOriginIsolated&&!hands&&S.demo&&!busy&&!sessionStorage.getItem('promo-iso')){sessionStorage.setItem('promo-iso','1');location.reload()}}catch(_){}});
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}

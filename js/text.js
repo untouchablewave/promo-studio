@@ -209,10 +209,12 @@ function wordTimes(words,dur){
   const g=words.map(w=>.5+(w.match(/[AEIOUYÄÖÜ]+/gi)||[1]).length),s=g.reduce((a,b)=>a+b,0),d=Math.min(dur*.95,s*.55);
   let t=0;return g.map(x=>{const r=t;t+=d*x/s;return r});
 }
+// Wird in der ausgewählten Stelle überhaupt ein Wort dieser Zeile gesungen? Reste vom Satz davor gehören nicht ins Video
+const inCut=(S,l)=>{if(l.t==null||l.t>=S.start+S.len-.05)return false;if(l.t>=S.start-.12)return true;const n=l.x.split(/\s+/).filter(Boolean),w=l.w&&l.w.length===n.length?l.w:wordTimes(n,l.e-l.t);return l.e>S.start&&l.t+(w[w.length-1]||0)>=S.start-.12};
 const textCfg=(S,z=1)=>({style:S.style,size:Math.round(S.size*z),col:S.col,ls:S.ls||0});
 function drawText(c,S,ts,k,pulse=0){
-  const l=S.lines.find(l=>l.t!=null&&ts>=l.t&&ts<l.e&&l.x.trim());if(!l)return;
-  const st=styleOf(S.style),ws=S.upper?wordsOf(l.x):l.x.split(/\s+/).filter(Boolean),t=ts-l.t,dur=l.e-l.t,wt=wordTimes(ws,dur);
+  const l=S.lines.find(l=>l.t!=null&&ts>=l.t&&ts<l.e&&l.x.trim());if(!l||S.start!=null&&!inCut(S,l))return;
+  const st=styleOf(S.style),ws=S.upper?wordsOf(l.x):l.x.split(/\s+/).filter(Boolean),t=ts-l.t,dur=l.e-l.t,wt=l.w&&l.w.length===ws.length?l.w:wordTimes(ws,dur);
   let i=0;while(i<ws.length-1&&t>=wt[i+1])i++;
   let sp,age=t,seed=l.t;
   if(S.mode==='wort'){sp=sprite([ws[i]],textCfg(S,1.25),st.one?0:-1,k);age=t-wt[i];seed+=i}
