@@ -5,6 +5,7 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 
 - Findet Tempo, Kicks und Drop und schneidet die Clips im Takt
 - Szenen einzeln tauschen, sperren oder dauerhaft ausschließen
+- Song und Clips auch über Freigabe-Links: Dateien von Dropbox kommen von allein, Google Drive und ganze Ordner in zwei Schritten (herunterladen, auswählen). ZIP-Dateien packt das Studio selbst aus
 - Songtext automatisch erkennen, mit der Zeit jedes Wortes, oder selbst einfügen und mittippen. Erst wird die Stimme vom Beat getrennt, dann aufgeschrieben, alles auf dem eigenen Gerät. Die Modelle (zusammen 800 MB) kommen beim ersten Mal von huggingface.co und bleiben dann im Browser
 - 20 Schriftstile von Zeitung über Graffiti bis Eis, jeder in jeder Farbe, 22 Auftritte
 - Übergänge an jedem Clipwechsel, automatisch oder selbst ausgesucht; beide Clips laufen dabei weiter
