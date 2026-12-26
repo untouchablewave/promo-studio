@@ -159,6 +159,17 @@ const TRSRC=`cut|Harter Schnitt|cut|return B(q);
 fade|Überblenden|cut|return mix(A(q),B(q),e);
 black|Schwarzblende|cut|return x<.5?A(q)*(1.-x*2.):B(q)*(x*2.-1.);
 strobo|Strobo-Schnitt|cut|return mod(floor(x*7.),2.)<.5&&x<.86?A(q):B(q);
+punchin|Zoom-Punch|mv|float y=max(0.,x*2.-1.),z=x<.5?1.+5.*x*x*x*4.:1.+.75*pow(1.-y,3.)*cos(y*6.);float w=x<.5?x*x*4.:pow(1.-y,2.);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<12;i++){float f=1.+(float(i)+j)/12.*.5*w;vec2 g=zm(q,z*f);vec2 o=(q-.5)*.05*w;c+=x<.5?vec3(A(g+o).r,A(g).g,A(g-o).b):vec3(B(g+o).r,B(g).g,B(g-o).b);}return c/12.*(1.+.25*w);
+flashzoom|Blitz-Zoom|lt|float y=max(0.,x*2.-1.),w=x<.5?pow(x*2.,3.):pow(1.-y,2.6);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<12;i++){float f=1.+(float(i)+j)/12.*.7*w;c+=x<.5?A(zm(q,(1.+1.4*w)*f)):B(zm(q,(1.+.5*w)*f));}c/=12.;return mix(c,vec3(1.,.97,1.),x<.5?w*.55:w*.9)+c*w*.8;
+lens|Linsen-Sog|mv|float y=max(0.,x*2.-1.),w=x<.5?x*x*4.:pow(1.-y,2.)*(1.-.35*sin(y*6.));vec2 d=(q-.5)*vec2(AS,1.);float r=length(d);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<10;i++){float g=w*(1.+(float(i)+j)*.035);vec2 o=.5+(q-.5)*(1.-.88*g*exp(-r*r*3.2))*(1.+(x<.5?-.25:.35)*g);c+=x<.5?A(o):B(o);}return c/10.*(1.-.35*w*smoothstep(.2,.8,r));
+whipspin|Whip-Dreher|mv|float y=max(0.,x*2.-1.),g=x<.5?x*x*4.*.55:-pow(1.-y,2.4)*.55*cos(y*4.);float w=sin(PI*x);float m=x<.5?x*x*2.:1.-.5*pow(1.-y,2.4)*cos(y*4.);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<12;i++){float o=((float(i)+j)/12.-.5)*w;vec2 z=zm(rt(q,g+o*.22),1.+.35*w)+vec2((x<.5?m:m-1.)+o*.24,0.);c+=x<.5?A(z):B(z);}return c/12.;
+swing|3D-Schwung|mv|float y=max(0.,x*2.-1.),g=x<.5?x*x*4.*1.15:-pow(1.-y,2.2)*1.15*cos(y*3.6);vec2 d=q-.5;float w=abs(sin(g));float k0=cos(g)-d.x*sin(g)*1.1;if(k0<.04)return vec3(0.);vec2 z=vec2(d.x/k0,d.y*(1.+d.x*sin(g)*1.1/k0))/(1.-.12*w)+.5;vec3 c=x<.5?A(z):B(z);if(z.x<-.02||z.x>1.02||z.y<-.02||z.y>1.02)c*=.16;return c*(1.-.3*w);
+cube|3D-Würfel|mv|float v0=x<.5?x*x*2.:1.-2.*(1.-x)*(1.-x);float b0=1.-v0;if(q.x<b0){float h=1.+(1.-q.x/max(b0,.01))*0.+(b0-q.x)*v0*.0+v0*(1.-q.x/max(b0,.01))*.45;return A(vec2(q.x/max(b0,.01),(q.y-.5)*h+.5))*(1.-v0*.75);}float l=(q.x-b0)/max(v0,.01);float h=1.+b0*l*.45;return B(vec2(l,(q.y-.5)*h+.5))*(.25+.75*v0);
+shutter|Streifen-Whip|mv|float i0=floor(q.y*7.);float s0=mod(i0,2.)*2.-1.;float y=clamp(x*1.35-hs(vec2(i0,3.))*.35,0.,1.);float m=y<.5?y*y*2.:1.-2.*(1.-y)*(1.-y);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<10;i++){float z=clamp(m+((float(i)+j)/10.-.5)*.26*sin(PI*y),0.,1.)*s0;float g=q.x+z;c+=g>=0.&&g<=1.?A(vec2(g,q.y)):B(vec2(g-s0,q.y));}return c/10.;
+throw|Wurf|mv|float y=max(0.,x*2.-1.),m=x<.5?x*x*2.:1.-.5*pow(1.-y,2.5)*cos(y*7.);vec3 c=vec3(0.);float j=hs(q*R);for(int i=0;i<10;i++){float z=m+((float(i)+j)/10.-.5)*.18*sin(PI*x);float g=q.y+z;c+=g<1.?A(zm(vec2(q.x,g),1.+z*.3)):B(vec2(q.x,g-1.));}return c/10.;
+dreher|Strudel|mv|float w=x<.5?x*x*4.:4.*(1.-x)*(1.-x);vec2 d=(q-.5)*vec2(AS,1.);float g=w*4.5*exp(-length(d)*2.4)*(x<.5?1.:-1.);d=mat2(cos(g),-sin(g),sin(g),cos(g))*d;vec2 z=.5+d/vec2(AS,1.)*(1.-.45*w);return x<.5?A(z):B(z);
+shock|Schockwelle|lt|vec2 d=(q-.5)*vec2(AS,1.);float r=length(d),k0=x<.5?0.:(x-.5)*2.6;if(x<.5){float w=x*x*4.;return A(.5+(q-.5)*(1.+.25*w*(1.-r)))*(1.-.35*w);}float w=exp(-pow((r-k0)*9.,2.))*(1.-x)*2.;vec2 o=d/(r+.001)*w*.09/vec2(AS,1.);vec3 c=r<k0+.03?vec3(B(q-o*1.35).r,B(q-o).g,B(q-o*.65).b):A(.5+(q-.5)*(1.+.25*(1.-r)));return c+vec3(.8,.75,1.)*w*.7+vec3(1.)*pow(max(0.,1.-abs(x-.5)*7.),2.)*.6;
+ghostx|Geister-Zoom|lt|vec3 a0=vec3(0.),b0=vec3(0.);for(int i=0;i<5;i++){float f=float(i)*.09*sin(PI*x);a0+=A(zm(q,1.+x*.5+f));b0+=B(zm(q,1.25-.25*e+f));}return mix(a0,b0,e)/5.*(1.+.35*sin(PI*x));
 whipl|Whip links|mv|return WH(q,vec2(1.,0.));
 whipr|Whip rechts|mv|return WH(q,vec2(-1.,0.));
 whipu|Whip hoch|mv|return WH(q,vec2(0.,1.));
@@ -236,7 +247,7 @@ void main(){gl_FragColor=vec4(clamp(f(v),0.,1.),1.);}`;
 // Übergang: mischt altes (A) und neues Bild (B). Eigener kleiner Schritt, damit er schnell bereit ist
 const GLTR=GLHEAD+`uniform sampler2D T,G;uniform float x;
 vec3 A(vec2 q){return texture2D(G,mr(q)).rgb;}vec3 B(vec2 q){return texture2D(T,mr(q)).rgb;}
-vec3 WH(vec2 q,vec2 w){float e=x*x*(3.-2.*x);vec3 c=vec3(0.);for(int i=0;i<12;i++){float z=e+((float(i)+hs(q*R))/12.-.5)*.24*sin(PI*x);vec2 y=q+w*z;float m=dot(y-.5,abs(w))*(w.x+w.y);c+=m<.5?A(y):B(y-w);}return c/12.;}
+vec3 WH(vec2 q,vec2 w){float o=max(0.,x*2.-1.),e=x<.5?x*x*2.:1.-.5*pow(1.-o,2.6)*cos(o*5.);vec3 c=vec3(0.);for(int i=0;i<12;i++){float z=e+((float(i)+hs(q*R))/12.-.5)*.24*sin(PI*x);vec2 y=q+w*z;float m=dot(y-.5,abs(w))*(w.x+w.y);c+=m<.5?A(y):B(y-w);}return c/12.;}
 vec3 f(vec2 q){float e=x*x*(3.-2.*x);@}
 void main(){gl_FragColor=vec4(clamp(f(v),0.,1.),1.);}`;
 // Schluss: Kick-Effekte, Farblook, Film

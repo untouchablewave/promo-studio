@@ -5,7 +5,7 @@ const ft=s=>{s=Math.max(0,s);const m=Math.floor(s/60+1e-6);return m+':'+(Math.fl
 let sayT;const say=x=>{$('say').textContent=x;$('say').classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.remove('on'),4200)};
 
 /* ---------- Zustand ---------- */
-let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:'flow',seed:0,cutV:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,trPool:[],trLen:.3,gain:0,fade:1};
+let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:'flow',seed:0,cutV:3,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,cam:.8,trPool:[],trLen:.36,gain:0,fade:1};
 let song=null,A=null,mix=null,mixKey='',tab='song',sel=0,selL=0,past=[],future=[],lastKey='',lastT=0,busy=false,opened=null;
 const beat=()=>60/S.bpm;
 function edit(fn,key){
@@ -26,41 +26,40 @@ let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localSto
 const flush=()=>{try{localStorage.setItem('promo-studio',JSON.stringify(S))}catch(_){}};
 addEventListener('pagehide',flush);
 const keep=(k,f)=>DB.set(k,f).catch(()=>say('Zu wenig Speicher: Beim nächsten Öffnen musst du Song und Clips neu laden.'));
-function regrid(){if(A)Object.assign(A,grid(A.env,A.hit,S.bpm,S.phase,A.dur))}
+function regrid(){if(A)Object.assign(A,grid(A.env,A.hit,S.bpm,S.phase,A.dur,A.ear))}
 
-const sceneAt=t=>{let i=S.scenes.findIndex(s=>t<s.b);return i<0?S.scenes.length-1:i};
 
 /* ---------- Vorschau ---------- */
 const stage=makeStage($('cv')),demoCv=newCanvas(270,480),demoCv2=newCanvas(270,480);
 let AC=null;
 const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
-  inTr(i){const s=S.scenes[i];return this.on&&i>0&&hasTr(s)&&this.t-s.a<trLen(S,s)},
+  inTr(i){const s=S.scenes[i];return this.on&&i>0&&trX(S,s,this.t,S.scenes[i-1])!==null},
   key(s){let i=S.scenes.indexOf(s);while(i>0&&isTake(S.scenes[i],S.scenes[i-1]))i--;s=S.scenes[i]||s;return s.clip+'|'+s.at.toFixed(3)+'|'+s.a.toFixed(3)}, // läuft die Aufnahme weiter, bleibt es dasselbe Video
   get(i){
     const s=S.scenes[i],m=s&&M.get(s.clip);if(!m||m.demo!=null)return null;
     const k=this.key(s);let x=this.pool.find(p=>p.k===k);if(x)return x;
-    const cur=sceneAt(this.t),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(s=>this.key(s));
+    const cur=sceneAt(this.t,this.on),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(s=>this.key(s));
     if(this.pool.length<(PHONE?3:4)){x={v:mkVideo()};x.v.addEventListener('seeked',()=>{if(!P.on)P.paint()});x.v.addEventListener('loadeddata',()=>{if(!P.on)P.paint()});this.pool.push(x)}
     else x=this.pool.find(p=>!near.includes(p.k))||this.pool[0];
     x.v.pause();if(x.url!==m.url){x.url=m.url;x.v.src=m.url;x.v.load()}
-    x.k=k;x.want=-1;this.aim(x,clipT(s,s.a,m.dur));return x;
+    x.k=k;x.want=-1;this.aim(x,clipT(s,s.a-trPre(S,s,S.scenes[i-1]),m.dur));return x;
   },
   aim(x,t){if(Math.abs((x.want??-1)-t)<.01)return;x.want=t;try{x.v.currentTime=t}catch(_){}},
   paint(){
     if(!A||!S.scenes.length)return;
-    const t=this.t,i=sceneAt(t),s=S.scenes[i],m=M.get(s.clip),q=this.inTr(i)&&this.gap<45&&outRuns(S.scenes[i-1])?S.scenes[i-1]:null,mq=q&&M.get(q.clip);let img=null,out=null,y=null;
-    if(mq&&mq.demo!=null){demoDraw(mq.demo,demoCv2.getContext('2d'),outT(q,t,mq.dur),270,480);out={sc:q,img:{src:demoCv2,w:270,h:480}}}
-    else if(mq){y=this.pool.find(p=>p.k===this.key(q));const v=y&&y.v;if(v&&v.readyState>=2&&v.videoWidth&&!v.seeking){if(v.paused&&outT(q,t,mq.dur)<mq.dur-.1)v.play().catch(()=>{});out={sc:q,img:{src:v,w:v.videoWidth,h:v.videoHeight}}}}
+    const t=this.t,i=sceneAt(t,this.on),s=S.scenes[i],m=M.get(s.clip),q=this.inTr(i)&&this.gap<45&&outRuns(S.scenes[i-1])?S.scenes[i-1]:null,mq=q&&M.get(q.clip);let img=null,out=null,y=null;
+    if(mq&&mq.demo!=null){demoDraw(mq.demo,demoCv2.getContext('2d'),oldT(q,t,mq.dur),270,480);out={sc:q,img:{src:demoCv2,w:270,h:480}}}
+    else if(mq){y=this.pool.find(p=>p.k===this.key(q));const v=y&&y.v;if(v&&v.readyState>=2&&v.videoWidth&&!v.seeking){if(v.paused&&oldT(q,t,mq.dur)<mq.dur-.1)v.play().catch(()=>{});out={sc:q,img:{src:v,w:v.videoWidth,h:v.videoHeight}}}}
     if(m&&m.demo!=null){demoDraw(m.demo,demoCv.getContext('2d'),clipT(s,t,m.dur),270,480);img={src:demoCv,w:270,h:480}}
     else if(m){
-      const x=this.get(i),v=x.v,ex=clipT(s,t,m.dur),rt=clipRate(s,t);
-      if(this.on&&Math.abs(v.playbackRate-rt)>.01)try{v.playbackRate=rt}catch(_){}
-      if(this.on){if(v.paused&&v.readyState>=2&&ex<m.dur-.1)v.play().catch(()=>{});if(!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-ex)>.3)v.currentTime=ex;x.want=-1}
+      const x=this.get(i),v=x.v,ex=clipT(s,t,m.dur);
+      if(this.on){const df=ex-v.currentTime,rt=clamp(clipRate(s,t)+(v.seeking||Math.abs(df)<.03?0:clamp(df*3.5,-.6,1)),.25,4);if(Math.abs(v.playbackRate-rt)>.07)try{v.playbackRate=rt}catch(_){}} // sanft nachführen statt springen
+      if(this.on){if(v.paused&&v.readyState>=2&&ex<m.dur-.1)v.play().catch(()=>{});if(!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-ex)>.25+.3*clipRate(s,t))v.currentTime=ex;x.want=-1}
       else{if(!v.paused)v.pause();this.aim(x,ex)}
       if(v.readyState>=2&&v.videoWidth&&!(v.seeking&&this.on))img={src:v,w:v.videoWidth,h:v.videoHeight};
       if(this.on){this.get(i+1);if(!(PHONE&&this.inTr(i)))this.get(i+2);for(const p of this.pool)if(p!==x&&p!==y&&!p.v.paused)p.v.pause()}
     }
-    drawFrame(stage,S,A,s,t,img,this.on,out);
+    drawFrame(stage,S,A,s,t,img,this.on,out,S.scenes[i-1]);
     $('time').textContent=ft(t)+' / '+ft(S.len);
     $('head').style.left=t/S.len*100+'%';
     lineMark();
@@ -316,7 +315,7 @@ const PANELS={
     }
     const own=S.pack==='own',tog=id=>{edit(()=>{S.pool=S.pool.includes(id)?S.pool.filter(x=>x!==id):S.pool.concat(id);refx()});panel()};
     return [...out,para('Welche Effekte soll die Automatik nehmen? Gesperrte Szenen bleiben, wie sie sind.'),picks(PACKS.map(x=>[x[0],x[1]]),S.pack,v=>{edit(()=>{S.pack=v;refx()});if(v!=='own'&&!P.on)P.play()}),
-      slider('Szenen mit Effekt',0,1,.05,S.fxRate,pct,v=>{S.fxRate=v;refx()}),row(btn('Effekte neu würfeln',()=>edit(refx),'w')),
+      slider('Kamera im Takt',0,1,.05,S.cam??.8,pct,v=>S.cam=v),slider('Szenen mit Effekt',0,1,.05,S.fxRate,pct,v=>{S.fxRate=v;refx()}),row(btn('Effekte neu würfeln',()=>edit(refx),'w')),
       ...(own?[h3('Tippe an, was vorkommen darf'),para(S.pool.length?S.pool.length+' ausgewählt':'Noch nichts ausgewählt.'),chips('fx',FXCATS),fxGrid('fx',FX.filter(x=>x.c===CAT.fx&&x.id!=='none'),id=>S.pool.includes(id),tog)]:[])];
   }
 };
@@ -466,7 +465,7 @@ async function boot(){
         if(!(old.trV>=2)){S.trV=2;S.trRate=1;S.trPool=(S.pool||[]).filter(x=>x.startsWith('t:')).map(x=>x.slice(2));S.pool=(S.pool||[]).filter(x=>!x.startsWith('t:'));S.scenes.forEach((x,i)=>{if((!x.tr||x.tr==='cut')&&(!x.lock||x.tr===undefined))x.tr=autoTr(S.scenes.slice(0,i),x)})}
         regrid();
         for(const c of S.clips){try{const b=await DB.get('clip:'+c.id);if(!b)throw 0;await loadClip(b,c.id)}catch(_){c.gone=true}}
-        const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);const alt=!(old.cutV>=2)&&!S.scenes.some(x=>x.lock)&&(S.cut===2||S.cut==='mix');S.cutV=2;if(alt){past.push(JSON.stringify(S));S.cut='flow'}cutScenes(alt);ok=true;
+        const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);const alt=!(old.cutV>=3)&&!S.scenes.some(x=>x.lock)&&(flowing()||!(old.cutV>=2)&&(S.cut===2||S.cut==='mix'));if(!(old.cutV>=3)&&S.trLen===.3)S.trLen=.36;S.cutV=3;if(alt){past.push(JSON.stringify(S));if(!flowing())S.cut='flow'}cutScenes(alt);ok=true;
         say(g?`${g} Clips konnten nicht wieder geladen werden. Bitte neu hinzufügen.`:alt?'Dein Video ist mit dem neuen Schnitt neu geschnitten. „Rückgängig“ holt den alten zurück.':'Dein letztes Projekt ist wieder da.')}
     }catch(e){console.error(e)}
   }

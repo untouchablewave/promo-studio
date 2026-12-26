@@ -42,10 +42,22 @@ async function analyse(buf){
   const p=60/bpm,B=Math.round(p/.005),c=score(on,.01,bpm,96).phase,{bins}=fold(hit,.005,bpm,B);
   let phase=c,top=0,mid=0;for(const v of bins)mid+=v/B;
   for(let k=0;k<B;k++){const t=k/B*p,d=Math.abs((t-c+p*1.5)%p-p/2);if(d>.1)continue;const v=(bins[k]+.5*bins[(k+1)%B])*(1-d*2);if(v>top){top=v;if(v>mid*2.5)phase=t}}
-  phase%=p;
-  return {bpm,phase,env,hit,dur:buf.duration,peaks:peaksOf(buf),...grid(env,hit,bpm,phase,buf.duration)};
+  phase%=p;const ear=await listen(buf);
+  return {bpm,phase,env,hit,ear,dur:buf.duration,peaks:peaksOf(buf),...grid(env,hit,bpm,phase,buf.duration,ear)};
 }
-function grid(env,hit,bpm,phase,dur){
+// Stimme und Melodie sowie Snare, Clap und Hi-Hat getrennt hören: Lautstärke und Anschläge in 5-ms-Schritten
+async function listen(buf){
+  const SR=12000,oc=new OAC(2,Math.ceil(buf.duration*SR),SR),s=oc.createBufferSource(),mg=oc.createChannelMerger(2),mono=oc.createGain();
+  mono.channelCount=1;mono.channelCountMode='explicit';s.buffer=buf;s.connect(mono);
+  const flt=(x,type,f)=>{const q=oc.createBiquadFilter();q.type=type;q.frequency.value=f;q.Q.value=.7;x.connect(q);return q};
+  flt(flt(mono,'highpass',350),'lowpass',2200).connect(mg,0,0);flt(mono,'highpass',2800).connect(mg,0,1);mg.connect(oc.destination);s.start();
+  const r=await oc.startRendering(),H=60,o={};
+  ['voc','top'].forEach((k,c)=>{const d=r.getChannelData(c),n=Math.floor(d.length/H),e=new Float32Array(n),on=new Float32Array(n);
+    for(let i=0;i<n;i++){let x=0;for(let j=0;j<H;j++){const v=d[i*H+j];x+=v*v}e[i]=Math.sqrt(x/H)}
+    for(let i=4;i<n;i++)on[i]=Math.max(0,e[i]-(e[i-2]+e[i-3]+e[i-4])/3);o[k]=e;o[k+'On']=on});
+  return o;
+}
+function grid(env,hit,bpm,phase,dur,ear){
   const p=60/bpm,N=Math.max(1,Math.floor((dur-phase)/p)+1),jump=new Float32Array(N),snapHit=new Float32Array(N),bass=new Float32Array(N);
   for(let b=0;b<N;b++){
     const t=phase+b*p,c=t*100;let hi=0,lo=1e9,s=0,n=0;
@@ -71,7 +83,25 @@ function grid(env,hit,bpm,phase,dur){
   const drops=[];
   for(const c of cand)if(drops.every(d=>Math.abs(d-c.b)>=16)&&drops.length<4)drops.push(c.b);
   drops.sort((a,b)=>a-b);
-  return {kick,drops,bar:(drops[0]||0)%4};
+  const more=ear?structure(ear,hit,jump,snapHit,bass,{rj,rh,rb,N,p,phase,drops,kick}):{};
+  return {kick,drops,bar:(drops[0]||0)%4,...more};
+}
+/* Aufbau des Songs: acc = Betonung je Sechzehntel, pw = Wucht des Kicks, en = Energie je Schlag (0 bis 1),
+   nov = wie stark sich der Song hier ändert, ref = Schlag, auf dem die Achttakter beginnen */
+function structure(ear,hit,jump,snapHit,bass,{rj,rh,rb,N,p,phase,drops,kick}){
+  const at=(a,t,l,r)=>{let m=0;for(let i=Math.max(0,Math.round((t-l)*200)),e=Math.min(a.length,(t+r)*200);i<e;i++)m=Math.max(m,a[i]);return m};
+  const mean=(a,t,d)=>{let s=0,n=0;for(let i=Math.max(0,Math.round(t*200)),e=Math.min(a.length,(t+d)*200);i<e;i++){s+=a[i];n++}return n?s/n:0};
+  const top=(a,k)=>Float32Array.from(a).sort()[Math.floor(a.length*k)]||1e-6;
+  const raw=[hit,ear.topOn,ear.vocOn].map(a=>Float32Array.from({length:N*4},(_,i)=>at(a,phase+i*p/4,.02,.035))),W=[.8,1,.8],acc=new Float32Array(N*4);
+  raw.forEach((a,k)=>{const r=top(a,.93);for(let i=0;i<acc.length;i++)acc[i]+=W[k]*Math.min(1.4,a[i]/r)/2.6});
+  const pw=Array.from(jump,(v,b)=>clamp((.6*Math.min(1,v/rj)+.4*Math.min(1,snapHit[b]/rh)-.25)/.65,0,1));
+  const v=Array.from({length:N},(_,b)=>mean(ear.voc,phase+b*p,p)),h=Array.from({length:N},(_,b)=>mean(ear.top,phase+b*p,p)),rv=top(v,.9),rt=top(h,.9);
+  const F=[bass.map(x=>Math.min(1.2,x/rb)),v.map(x=>Math.min(1.2,x/rv)),h.map(x=>Math.min(1.2,x/rt)),pw];
+  const raw1=Array.from({length:N},(_,b)=>.3*F[0][b]+.15*F[1][b]+.25*F[2][b]+.3*F[3][b]),hi=top(raw1,.92),lo=top(raw1,.05),win=(a,i,j)=>{let s=0,n=0;for(let k=Math.max(0,i);k<Math.min(N,j);k++){s+=a[k];n++}return n?s/n:0};
+  const en=raw1.map((_,b)=>clamp((win(raw1,b-1,b+3)-Math.min(lo,hi*.45))/Math.max(.08,hi-Math.min(lo,hi*.45)),0,1));
+  const nov=raw1.map((_,b)=>{let s=0;for(const f of F)s+=Math.abs(win(f,b,b+8)-win(f,b-8,b));return b<2||b>N-3?0:s});
+  let ref=drops[0];if(ref==null){let best=-1;for(let o=0;o<16;o++){let s=0;for(let b=o;b<N;b+=16)s+=nov[b]+.3*(acc[b*4]||0);s/=Math.ceil((N-o)/16);if(s>best){best=s;ref=o}}}
+  return {acc,pw,en,nov,ref,bar:ref%4};
 }
 function peaksOf(buf){
   const d=buf.getChannelData(0),R=50,H=Math.floor(buf.sampleRate/R),out=new Float32Array(Math.ceil(d.length/H));
@@ -129,7 +159,7 @@ async function loadClip(file,id){
     let dur=v.duration;
     if(!isFinite(dur)){v.currentTime=1e7;await once(v,'seeked');dur=v.duration}
     const n=clamp(Math.round(dur/1.5),4,PHONE?8:12),snap=t=>{const c=newCanvas(TW,TH);cover(c.getContext('2d'),v,v.videoWidth,v.videoHeight,TW,TH);return {t,cv:c}};let th=[];
-    let look=await DB.get('look:'+id).catch(()=>null);
+    let look=await DB.get('look:'+id).catch(()=>null);if(look&&!(look.length&&'vx' in look[look.length-1]))look=null; // ältere Fassung ohne Schwenk
     if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}
     if(!th.length)for(let i=0;i<n;i++){const t=dur*(i+.5)/n;await seekTo(v,t);th.push(snap(t))}
     rate(th);

@@ -9,7 +9,7 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 - Songtext automatisch erkennen, mit der Zeit jedes Wortes, oder selbst einfügen und mittippen. Erst wird die Stimme vom Beat getrennt, dann aufgeschrieben, alles auf dem eigenen Gerät. Die Modelle (zusammen 800 MB) kommen beim ersten Mal von huggingface.co und bleiben dann im Browser
 - 20 Schriftstile von Zeitung über Graffiti bis Eis, jeder in jeder Farbe, 22 Auftritte
 - Übergänge an jedem Clipwechsel, automatisch oder selbst ausgesucht; beide Clips laufen dabei weiter
-- 150 Bildeffekte, 43 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
+- 150 Bildeffekte, 54 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
 
 Die Effekte rechnet die Grafikkarte (WebGL, `js/gl.js`). Ein neuer Effekt ist dort eine Zeile:
 `id|Name|Gruppe|Merkmale|Rechnung`. Schriftstile stehen in `js/text.js`.

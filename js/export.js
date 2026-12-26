@@ -30,17 +30,17 @@ async function renderVideo(S,A,mix,size,onProgress,signal){
     await out.start();
     const sound=as.add(mix).then(()=>as.close());sound.catch(()=>{});
     for(const [i,sc] of S.scenes.entries()){
-      const m=M.get(sc.clip),ts=[];
-      for(let f=n;f<N&&f/FPS<sc.b-1e-4;f++)ts.push(f/FPS);
-      if(sc===S.scenes[S.scenes.length-1])for(let f=n+ts.length;f<N;f++)ts.push(f/FPS);
+      const m=M.get(sc.clip),ts=[],nx=S.scenes[i+1],T=f=>(f+.5)/FPS,end=nx?nx.a-trPre(S,nx,sc):sc.b; // Bildmitte zählt: so liegt der Wechsel höchstens ein halbes Bild neben dem Schlag
+      for(let f=n;f<N&&T(f)<end-1e-6;f++)ts.push(T(f));
+      if(sc===S.scenes[S.scenes.length-1])for(let f=n+ts.length;f<N;f++)ts.push(T(f));
       const at=t=>m?Math.min(clipT(sc,t,m.dur),Math.max(0,m.dur-.06)):0;
-      const nx=S.scenes[i+1],tail=[];if(hasTr(nx)&&outRuns(sc))for(let f=n+ts.length;f<N&&f/FPS-nx.a<trLen(S,nx);f++)tail.push(f/FPS);
+      const tail=[];if(hasTr(nx)&&outRuns(sc))for(let f=n+ts.length;f<N&&trX(S,nx,T(f),sc)!==null;f++)tail.push(T(f));
       let it=null,dc=null,keep=false;
       if(m&&m.demo==null){
         let r=readers.get(sc.clip);
         if(!r){if(readers.size>=(PHONE?2:6)){const k=[...readers.keys()].find(k=>!old||k!==old.clip);readers.get(k).close();readers.delete(k)}r=await openReader(m,w,h);readers.set(sc.clip,r)}
         keep=tail.length>0&&!(r.single&&nx.clip===sc.clip);
-        it=r.frames(ts.map(at).concat(keep?tail.map(t=>Math.min(outT(sc,t,m.dur),Math.max(0,m.dur-.06))):[]));
+        it=r.frames(ts.map(at).concat(keep?tail.map(t=>Math.min(oldT(sc,t,m.dur),Math.max(0,m.dur-.06))):[]));
       }else if(m){dc=newCanvas(w,h)}
       for(const t of ts){
         if(signal.aborted)throw new DOMException('','AbortError');
@@ -48,8 +48,8 @@ async function renderVideo(S,A,mix,size,onProgress,signal){
         if(it){const x=await it.next();img=x.value||null}
         else if(dc){demoDraw(m.demo,dc.getContext('2d'),at(t),w,h);img={src:dc,w,h}}
         let out=null;
-        if(old&&t-sc.a<trLen(S,sc)){const mo=M.get(old.clip);if(oldIt){const x=await oldIt.next();if(x.value)out={sc:old,img:x.value}}else if(mo&&mo.demo!=null){const o=g.dc2||(g.dc2=newCanvas(w,h));demoDraw(mo.demo,o.getContext('2d'),outT(old,t,mo.dur),w,h);out={sc:old,img:{src:o,w,h}}}}
-        drawFrame(g,S,A,sc,t,img,true,out);
+        if(old&&trX(S,sc,t,old)!==null){const mo=M.get(old.clip);if(oldIt){const x=await oldIt.next();if(x.value)out={sc:old,img:x.value}}else if(mo&&mo.demo!=null){const o=g.dc2||(g.dc2=newCanvas(w,h));demoDraw(mo.demo,o.getContext('2d'),oldT(old,t,mo.dur),w,h);out={sc:old,img:{src:o,w,h}}}}
+        drawFrame(g,S,A,sc,t,img,true,out,S.scenes[i-1]);
         await vs.add(n/FPS,1/FPS);n++;
         if(n%5===0){onProgress(n/N);await new Promise(r=>setTimeout(r))}
       }
