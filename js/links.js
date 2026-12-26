@@ -1,7 +1,38 @@
 /* Song und Clips über Freigabe-Links von Dropbox und Google Drive holen. Alles läuft direkt vom Dienst ins Gerät.
    Einzelne Dateien gibt Dropbox an Webseiten heraus. Ganze Ordner nicht, und Google Drive sperrt fremde Webseiten ganz
-   (ohne eigenen Google-Schlüssel). Dafür gibt es zwei Schritte: herunterladen, dann auswählen. ZIP-Dateien packt take() aus */
+   ohne eigenen Google-Schlüssel. Ist einer eingefügt, kommen Drive-Dateien und -Ordner über die Drive-API. Sonst gibt es zwei Schritte: herunterladen, dann auswählen. ZIP-Dateien packt take() aus */
+const NODRIVE='Google Drive gibt das nicht heraus. Tippe dort auf „Teilen“, stell „Jeder, der über den Link verfügt“ ein und versuch es nochmal.';
 const SHUT='Dropbox gibt diese Datei nicht heraus. Tippe dort auf „Teilen“, stell „Jeder mit dem Link“ ein und kopier den Link neu.';
+/* Google Drive mit eigenem Schlüssel. Er bleibt in diesem Browser und geht nur an Google */
+const GKEY='promo-gkey',gkey=()=>{try{return localStorage.getItem(GKEY)||''}catch(_){return ''}};
+const keyIn=t=>/^[\w.-]{30,120}$/.test(t.trim())?t.trim():'';
+const DAPI='https://www.googleapis.com/drive/v3/files';
+const dhead=(l,key=gkey())=>({'X-Goog-Api-Key':key,...(l&&l.rk?{'X-Goog-Drive-Resource-Keys':l.id+'/'+l.rk}:{})});
+async function drive(path,l,signal,key){
+  const r=await fetch(DAPI+path,{signal,credentials:'omit',referrerPolicy:'origin',headers:dhead(l,key)});if(r.ok)return r.json();
+  let why='',e={};try{e=(await r.json()).error;why=((e.details||[]).find(x=>x.reason)||{}).reason||((e.errors||[])[0]||{}).reason||''}catch(_){}
+  throw Object.assign(new Error(why||'drive'),{code:r.status,why});
+}
+// Prüft den Schlüssel mit einer Datei, die es nicht gibt: „nicht gefunden“ heißt, der Schlüssel darf fragen
+async function testKey(key){
+  try{await drive('/promo-studio-test?fields=id',null,undefined,key);return ''}
+  catch(e){
+    if(e.code===404)return '';if(!e.code)return 'Google ist gerade nicht erreichbar. Prüfe deine Internetverbindung.';
+    return {API_KEY_INVALID:'Google kennt diesen Schlüssel nicht. Kopier ihn nochmal ganz. Ist er ganz neu, warte 5 Minuten.',
+      SERVICE_DISABLED:'Der Schlüssel stimmt, aber die „Google Drive API“ ist noch nicht aktiviert.',accessNotConfigured:'Der Schlüssel stimmt, aber die „Google Drive API“ ist noch nicht aktiviert.',
+      API_KEY_SERVICE_BLOCKED:'Der Schlüssel ist nicht für die „Google Drive API“ freigegeben. Wähl sie bei den API-Einschränkungen aus.',
+      API_KEY_HTTP_REFERRER_BLOCKED:`Der Schlüssel ist nicht für diese Seite freigegeben. Trag bei den Websites ein: ${location.origin}/*`}[e.why]||`Google lehnt den Schlüssel ab (${e.why||e.code}). Änderungen brauchen bis zu 5 Minuten.`;
+  }
+}
+// Alle Songs und Clips in einem Drive-Ordner, auch in Unterordnern
+async function driveList(l,signal,deep=0){
+  const out=[],subs=[];let page='';
+  do{const q=new URLSearchParams({q:`'${l.id}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,size,resourceKey,shortcutDetails)',pageSize:'1000',orderBy:'name_natural',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(page?{pageToken:page}:{})}),r=await drive('?'+q,l,signal);
+    for(const f of r.files||[]){const s=f.shortcutDetails||{},x={from:'drive',id:s.targetId||f.id,rk:s.targetResourceKey||f.resourceKey||'',name:f.name,show:f.name,size:+f.size||0},t=s.targetMimeType||f.mimeType||'';
+      if(t==='application/vnd.google-apps.folder')subs.push(x);else if(mimeOf(f.name)||/^(audio|video)\//.test(t)||/\.zip$/i.test(f.name))out.push(x)}
+    page=r.nextPageToken||''}while(page);
+  if(deep<3)for(const s of subs)out.push(...await driveList(s,signal,deep+1));return out;
+}
 const dec=s=>{try{return decodeURIComponent(s.replace(/\+/g,' '))}catch(_){return s}};
 // Sucht alle Links im Text. Ergebnis je Link: from, url und name, sonst open (selbst herunterladen) oder why (geht so nicht)
 function readLinks(txt){
@@ -19,7 +50,7 @@ function readLinks(txt){
       l.from='drive';const f=p.match(/\/folders\/([\w-]+)/),d=p.match(/\/d\/([\w-]+)/),id=(f||d||[])[1]||q.get('id');
       if(/^docs\./.test(h)&&!/^\/(uc|file)\b/.test(p))l.why='Das ist ein Google-Dokument, kein Song und kein Clip.';
       else if(!id)l.why='Das ist kein Freigabe-Link. Tippe in Google Drive bei der Datei auf „Teilen“, dann „Link kopieren“.';
-      l.id=id;l.folder=!!f;const k=q.get('resourcekey');
+      l.id=id;l.folder=!!f;const k=l.rk=q.get('resourcekey')||'';
       l.open=f?u.href:`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t${k?'&resourcekey='+encodeURIComponent(k):''}`;
     }else l.why='Es gehen nur Links von Dropbox und Google Drive.';
     l.show=l.name||s.replace(/^https?:\/\/(www\.)?/,'').slice(0,40)+(s.length>48?'…':'');
@@ -28,11 +59,11 @@ function readLinks(txt){
   return out;
 }
 // Herunterladen mit Fortschritt. Reißt die Verbindung ab, geht es an derselben Stelle weiter
-async function pull(url,tell,signal){
+async function pull(url,tell,signal,head={}){
   let done=[],part=[],n=0,k=0,all=0,miss=0;
   for(;;){
     try{
-      const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',headers:n?{Range:`bytes=${n}-`}:{}});
+      const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:url.startsWith(DAPI)?'origin':'no-referrer',headers:{...head,...(n?{Range:`bytes=${n}-`}:{})}});
       if(!r.ok)throw Object.assign(new Error('http'),{code:r.status});
       if(r.status!==206){done=[];part=[];n=k=0;all=+r.headers.get('content-length')||0;if(all>(PHONE?1.5e9:4e9)){r.body.cancel().catch(()=>{});throw Object.assign(new Error('big'),{code:'big',size:all})}}
       const rd=r.body.getReader();
@@ -88,29 +119,50 @@ async function take(fs){
 const show=(...k)=>{dlg.replaceChildren(...k.flat().filter(Boolean));if(!dlg.open)dlg.showModal()};
 const shut=()=>new Promise(r=>{if(!dlg.open)return r();dlg.addEventListener('close',r,{once:true});dlg.close()});
 const askSong=a=>new Promise(r=>{let s=null;show(h2('Welcher Song?'),el('div',{className:'songs'},...a.map(f=>btn(f.name,()=>{s=f;dlg.close()}))),row(btn(S.demo?'Keinen davon':'Meinen Song behalten',()=>dlg.close(),'w')));dlg.addEventListener('close',()=>r(s),{once:true})});
+// Was aus dem Ordner soll geholt werden? Alles ist angehakt
+const askFiles=list=>new Promise(r=>{let ok=false;const C=list.map(f=>el('input',{type:'checkbox',checked:true,onchange:()=>sum()})),b=btn('',()=>{ok=true;dlg.close()},'go'),
+  sum=()=>{const s=list.filter((_,i)=>C[i].checked),n=s.reduce((a,f)=>a+f.size,0);b.textContent=s.length?`${s.length} holen (${n>1e9?(n/1e9).toFixed(1).replace('.',',')+' GB':mb(n)+' MB'})`:'Nichts ausgewählt';b.disabled=!s.length};sum();
+  show(h2('Was soll geholt werden?'),el('div',{className:'songs'},...list.map((f,i)=>el('label',{},C[i],el('span',{textContent:f.name}),el('small',{textContent:f.size?mb(f.size)+' MB':''})))),row(b,btn('Abbrechen',()=>dlg.close(),'w')));
+  dlg.addEventListener('close',()=>r(ok?list.filter((_,i)=>C[i].checked):null),{once:true})});
 const mb=n=>n<1e7?(n/1e6).toFixed(1).replace('.',','):String(Math.round(n/1e6));
 
 function linkDlg(txt=''){
   P.stop();if(busy)return say('Einen Moment, hier wird noch geladen.');
   const ta=el('textarea',{value:txt,placeholder:'https://www.dropbox.com/…',inputMode:'url',spellcheck:false,autocapitalize:'off','aria-label':'Deine Links'}),m=el('p',{className:'warn',role:'alert'});
   const paste=navigator.clipboard&&navigator.clipboard.readText?btn('Einfügen',async()=>{try{const t=(await navigator.clipboard.readText()).trim();if(t)ta.value=[ta.value.trim(),t].filter(Boolean).join('\n');m.textContent=''}catch(_){ta.focus();m.textContent=PHONE?'Halt den Finger auf das Feld und wähl „Einsetzen“.':'Klick in das Feld und füg den Link mit der Tastatur ein.'}},'w',{autofocus:true}):null;
-  const go=()=>{const L=readLinks(ta.value);if(!L.length){m.textContent=ta.value.trim()?'Das ist kein Link von Dropbox oder Google Drive.':'Füg zuerst einen Link ein.';return}getLinks(L)};
+  const go=async()=>{const k=keyIn(ta.value);
+    if(k){m.textContent='Schlüssel wird geprüft …';const w=await testKey(k);if(!w){try{localStorage.setItem(GKEY,k)}catch(_){}linkDlg();dlg.querySelector('.warn').textContent='Der Google-Schlüssel funktioniert. Drive-Links laden jetzt von allein.'}else m.textContent=w;return}
+    const L=readLinks(ta.value);if(!L.length){m.textContent=ta.value.trim()?'Das ist kein Link von Dropbox oder Google Drive.':'Füg zuerst einen Link ein.';return}getLinks(L)};
   show(h2('Von Dropbox oder Drive holen'),para('Links zu Song und Clips einfügen, gern mehrere auf einmal.'),ta,m,row(...[paste,btn('Holen',go,'go')].filter(Boolean)),
-    el('ul',{className:'how'},el('li',{textContent:'Dropbox-Dateien kommen von allein: dort auf „Teilen“, dann „Link kopieren“.'}),el('li',{textContent:'Google Drive und ganze Ordner: Du lädst sie mit einem Tipp herunter und wählst sie dann hier aus.'})),row(btn('Zurück',()=>dlg.close(),'w')));
+    el('ul',{className:'how'},el('li',{textContent:'Dropbox-Dateien kommen von allein: dort auf „Teilen“, dann „Link kopieren“.'}),gkey()?el('li',{textContent:'Google Drive, auch ganze Ordner: „Teilen“, auf „Jeder, der über den Link verfügt“ stellen, „Link kopieren“.'}):null,el('li',{textContent:(gkey()?'Ganze Dropbox-Ordner':'Google Drive und ganze Ordner')+': Du lädst sie mit einem Tipp herunter und wählst sie dann hier aus.'})),row(btn('Zurück',()=>dlg.close(),'w')));
 }
 async function getLinks(L){
-  const bar=el('div'),m=el('p',{textContent:'Verbindung wird aufgebaut …'}),ctl=job=new AbortController(),got=[],bad=[],hand=L.filter(l=>l.open&&!l.why),F=L.filter(l=>!hand.includes(l));let lock=null;
+  // Mit Schlüssel: Drive-Ordner auflisten und Drive-Dateien direkt holen. Klappt das nicht, bleiben die zwei Schritte
+  const lost=[];
+  if(gkey()&&L.some(l=>l.from==='drive'&&!l.why)){
+    show(h2('Wird geholt'),para('Google Drive wird gefragt …'));const all=[];
+    for(const l of L){
+      if(l.from!=='drive'||l.why){all.push(l);continue}
+      try{
+        if(!l.folder){const f=await drive(`/${l.id}?fields=name,size&supportsAllDrives=true`,l);all.push({...l,name:f.name,show:f.name,size:+f.size||0,open:''});continue}
+        const f=await driveList(l);if(!f.length){lost.push([l.show,'In diesem Ordner sind weder Song noch Clips, oder er ist nicht für „Jeder, der über den Link verfügt“ freigegeben.']);continue}
+        const s=f.length>1?await askFiles(f):f;if(!s)return say('Abgebrochen.');all.push(...s);if(f.length>1)show(h2('Wird geholt'),para('Google Drive wird gefragt …'));
+      }catch(e){console.warn('drive',e.message,e.code||'');if(e.code===404)lost.push([l.show,NODRIVE]);else all.push(l)}
+    }
+    L=all;for(const l of L)if(l.from==='drive'&&!l.open&&!l.why)l.url=`${DAPI}/${l.id}?alt=media&supportsAllDrives=true`;
+  }
+  const bar=el('div'),m=el('p',{textContent:'Verbindung wird aufgebaut …'}),ctl=job=new AbortController(),got=[],bad=lost,hand=L.filter(l=>l.open&&!l.why),F=L.filter(l=>!hand.includes(l));let lock=null;
   if(F.some(l=>l.url))show(h2('Wird geholt'),el('div',{className:'pg'},bar),m,para(PHONE?'Lass die Seite offen und das Display an.':'Lass dieses Fenster offen.'),row(btn('Abbrechen',()=>ctl.abort(),'w')));
   try{lock=await navigator.wakeLock.request('screen')}catch(_){}
   for(let i=0;i<F.length&&!ctl.signal.aborted;i++){
     const l=F[i],no=w=>bad.push([l.show,w]);if(l.why){no(l.why);continue}
     try{
-      const b=await pull(l.url,(n,all)=>{bar.style.width=(i+(all?n/all:.5))/F.length*100+'%';m.textContent=(F.length>1?`${i+1} von ${F.length}: `:'')+(all?`${mb(n)} von ${mb(all)} MB`:`${mb(n)} MB`)},ctl.signal),k=await kindOf(b);
-      if(!k||k[0]==='text/html'){no(k?SHUT:'Das ist weder ein Song noch ein Video.');continue}
+      const b=await pull(l.url,(n,all)=>{bar.style.width=(i+(all?n/all:.5))/F.length*100+'%';m.textContent=(F.length>1?`${i+1} von ${F.length}: `:'')+(all?`${mb(n)} von ${mb(all)} MB`:`${mb(n)} MB`)},ctl.signal,l.from==='drive'?dhead(l):{}),k=await kindOf(b);
+      if(!k||k[0]==='text/html'){no(k?(l.from==='drive'?NODRIVE:SHUT):'Das ist weder ein Song noch ein Video.');continue}
       got.push(new File([b],/\.\w{2,4}$/.test(l.name)?l.name:`${l.name||(k[0].startsWith('audio')?'Mein Song':'Clip '+(i+1))}.${k[1]}`,{type:k[0]}));
     }catch(e){
       if(ctl.signal.aborted)break;console.warn(l.from,e.message,e.code||'');
-      no(!navigator.onLine?'Keine Internetverbindung.':e.code==='big'?`Mit ${(e.size/1e9).toFixed(1).replace('.',',')} GB zu groß für dieses Gerät. Kürz den Clip vorher.`:e.code===429?'Dieser Link wurde heute zu oft geladen und ist für eine Weile gesperrt.':e.code===404||e.code===410?'Unter diesem Link liegt nichts mehr.':e.message==='short'?'Die Verbindung ist abgerissen. Versuch es nochmal.':SHUT);
+      no(!navigator.onLine?'Keine Internetverbindung.':e.code==='big'?`Mit ${(e.size/1e9).toFixed(1).replace('.',',')} GB zu groß für dieses Gerät. Kürz den Clip vorher.`:e.code===429?'Dieser Link wurde heute zu oft geladen und ist für eine Weile gesperrt.':e.code===404||e.code===410?'Unter diesem Link liegt nichts mehr.':e.message==='short'?'Die Verbindung ist abgerissen. Versuch es nochmal.':l.from==='drive'?NODRIVE:SHUT);
     }
   }
   job=null;try{lock&&lock.release()}catch(_){}
