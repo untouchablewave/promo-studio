@@ -23,13 +23,14 @@ const fxId=s=>fxOf(s.fx)&&!HOLD.includes(s.fx)?s.fx:'none';
 const warmScene=(g,sc)=>{if(!g.gl||g.gl.lost()||!sc)return false;try{const a=g.gl.warm('f',fxId(sc)),b=hasTr(sc)&&g.gl.warm('t',sc.tr);return a||b}catch(_){return false}};
 /* Übergänge: Dauer, und wie die vorige Szene dabei weiterläuft */
 const hasTr=sc=>!!(sc&&sc.a>.01&&sc.tr&&sc.tr!=='cut'&&trOf(sc.tr));
+const TRLONG=['tear','fetzen','shards','hole','slash','claw','crumple','shred','peel','zip','burnhole','kachel3d'];
 // Der Übergang holt vor dem Schlag Schwung, der Bildwechsel sitzt genau auf dem Schlag, danach läuft er aus
-const trLen=(S,sc)=>Math.min((sc.b-sc.a)*.6,(S.trLen||.36)*(sc.big?1.25:1));
-const trPre=(S,sc,p)=>hasTr(sc)?Math.min(trLen(S,sc)*.45,p?(p.b-p.a)*.4:9):0;
-const TRHIT={flash:.3,cflash:.3,shake:.35,tv:.35,luma:.4,burn:.45},TRSOFT=['fade','blur','leak','dissolve','luma','glowx','black','burn','liquid'];
+const trLen=(S,sc)=>Math.min((sc.b-sc.a)*.6,(S.trLen||.36)*(sc.big?1.25:1)*(TRLONG.includes(sc.tr)?1.85:1)); // Reißen und Splittern braucht etwas länger, um zu wirken
+const trPre=(S,sc,p)=>hasTr(sc)?Math.min(trLen(S,sc)*(TRLONG.includes(sc.tr)?.36:.45),p?(p.b-p.a)*.4:9):0;
+const TRHIT={flash:.3,cflash:.3,shake:.35,tv:.35,luma:.4,burn:.45,tear:.42,fetzen:.45,shards:.4,hole:.42,slash:.42,claw:.45,crumple:.5,shred:.42,zip:.42,burnhole:.45,kachel3d:.5},TRSOFT=['fade','blur','leak','dissolve','luma','glowx','black','burn','liquid'];
 function trX(S,sc,t,p){
   if(!hasTr(sc))return null;const L=trLen(S,sc),v=trPre(S,sc,p),q=t-sc.a;if(q<-v-1e-6||q>=L-v)return null;
-  const h=TRHIT[sc.tr]||.5,z=TRSOFT.includes(sc.tr)?1.25:1.9;return clamp(q<-1e-6?h*Math.max(0,1+q/v)**z:h+(1-h)*(1-(1-q/(L-v))**z),0,.999);
+  const h=TRHIT[sc.tr]||.5,z=TRSOFT.includes(sc.tr)?1.25:1.9;return clamp(q<-1e-6?h*Math.max(0,1+q/v)**z:h+(1-h)*(1-(1-q/(L-v))**(TRLONG.includes(sc.tr)?1.15:z)),0,.999);
 }
 // Welche Szene ist bei t zu sehen? Beim Abspielen gehört der Anlauf eines Übergangs schon zur neuen Szene
 function sceneAt(t,live){const L=S.scenes;let i=L.findIndex(s=>t<s.b-1e-6);if(i<0)i=L.length-1;const n=L[i+1];return live&&n&&t>=n.a-trPre(S,n,L[i])-1e-6?i+1:i}

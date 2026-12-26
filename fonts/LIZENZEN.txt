@@ -60,6 +60,36 @@ Rozha One (rozha-one.woff2): SIL Open Font License 1.1
 VT323 (vt323.woff2): SIL Open Font License 1.1
   Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
 
+Tilt Neon (tilt-neon.woff2): SIL Open Font License 1.1
+  Copyright 2019 The Tilt Project Authors (https://github.com/googlefonts/Tilt-Fonts)
+
+Lilita One (lilita-one.woff2): SIL Open Font License 1.1
+  Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"
+
+Unbounded (unbounded.woff2): SIL Open Font License 1.1
+  Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+
+Bebas Neue (bebas-neue.woff2): SIL Open Font License 1.1
+  Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+
+Dm Serif Display (dm-serif-display.woff2): SIL Open Font License 1.1
+  Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. DMSerifDisplay-Italic.ttf: Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
+
+Bodoni Moda (bodoni-moda.woff2): SIL Open Font License 1.1
+  Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni) BodoniModa-Italic[opsz,wght].ttf: Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
+
+League Gothic (league-gothic.woff2): SIL Open Font License 1.1
+  Copyright 2020 The League Gothic Project Authors (https://github.com/theleagueof/league-gothic)
+
+Ultra (ultra.woff2): Apache License 2.0
+  Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html
+
+Bowlby One (bowlby-one.woff2): SIL Open Font License 1.1
+  Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk), with Reserved Font Names "Bowlby" "Bowlby One" and "Bowlby One SC". This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL
+
+Rubik Wet Paint (rubik-wet-paint.woff2): SIL Open Font License 1.1
+  Copyright 2020 The Rubik Filtered Project Authors (https://github.com/NaN-xyz/Rubik-Filtered)
+
 ======================================================================
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

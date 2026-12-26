@@ -219,7 +219,7 @@ function swatches(val,own,fn,name){
 }
 function panel(){
   TABS.forEach(([k])=>$('t-'+k).setAttribute('aria-selected',k===tab));
-  const p=$('panel'),y=p.scrollTop,key=[tab,SUB[tab],CAT.fx,CAT.tr].join(),old=key===panel.key?[...p.querySelectorAll('.strip')].map(x=>x.scrollLeft):null;panel.key=key;
+  const p=$('panel'),y=p.scrollTop,key=[tab,SUB[tab],CAT.fx,CAT.tr,CAT.st].join(),old=key===panel.key?[...p.querySelectorAll('.strip')].map(x=>x.scrollLeft):null;panel.key=key;
   p.replaceChildren(...PANELS[tab]().filter(Boolean));p.scrollTop=y;
   p.querySelectorAll('.strip').forEach((x,i)=>{const o=x.querySelector('[aria-pressed=true]');x.scrollLeft=old?old[i]||0:o?o.offsetLeft-x.clientWidth/2+o.offsetWidth/2:0});
 }
@@ -269,8 +269,8 @@ const PANELS={
     if(SUB.text!=='zeilen')TAP.on=false;
     const now=()=>{const ts=S.start+P.t,L=ls.filter(l=>l.t!=null&&l.x.trim());return L.find(l=>ts>=l.t&&ts<l.e)||L.find(l=>l.t>=ts)||L[0]},look=()=>{const l=now();if(l&&!P.on&&!(S.start+P.t>=l.t&&S.start+P.t<l.e))P.seek(clamp(l.t-S.start+.6,0,S.len-.05))};
     if(SUB.text==='schrift'){
-      const l=now(),w=(l?l.x:'Dein Text').split(/\s+/).slice(0,2),t=(w.join(' ').length>13?w[0]:w.join(' ')).slice(0,14),txt=S.upper?t.toLocaleUpperCase('de'):t,cur=styleOf(S.style).id;look();
-      return [...out,el('div',{className:'fonts strip'},...STYLES.map(st=>FT.tile(st,txt,st.id===cur,()=>{edit(()=>{S.style=st.id;S.col=''});panel()}))),
+      const l=now(),w=(l?l.x:'Dein Text').split(/\s+/).slice(0,2),t=(w.join(' ').length>13?w[0]:w.join(' ')).slice(0,14),txt=S.upper?t.toLocaleUpperCase('de'):t,cur=styleOf(S.style).id;look();CAT.st=CAT.st||styleOf(cur).c;
+      return [...out,chips('st',STYLECATS),el('div',{className:'fonts strip'},...STYLEGROUP[CAT.st].split(' ').map(styleOf).map(st=>FT.tile(st,txt,st.id===cur,()=>{edit(()=>{S.style=st.id;S.col=''});panel()}))),
         h3('Farbe'),swatches(S.col,true,(c,q)=>edit(()=>S.col=c,q&&'col'),'Schriftfarbe'),
         slider('Größe',70,280,5,S.size,v=>v+'',v=>S.size=v),slider('Höhe im Bild',15,85,1,S.y,v=>v<40?'oben':v<60?'Mitte':'unten',v=>S.y=v),slider('Buchstabenabstand',-.04,.3,.01,S.ls||0,v=>(v>0?'+':'')+Math.round(v*100),v=>S.ls=v),slider('Schräg',-15,15,1,S.rot||0,v=>v+'°',v=>S.rot=v),
         picks([[true,'GROSS'],[false,'Wie getippt']],S.upper,v=>edit(()=>S.upper=v)),picks([[true,'Text an'],[false,'Text aus']],S.showText,v=>edit(()=>S.showText=v))];
