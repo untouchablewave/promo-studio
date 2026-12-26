@@ -1,10 +1,11 @@
 /* Song und Clips über Freigabe-Links von Dropbox und Google Drive holen. Alles läuft direkt vom Dienst ins Gerät.
-   Einzelne Dateien gibt Dropbox an Webseiten heraus. Ganze Ordner nicht, und Google Drive sperrt fremde Webseiten ganz
-   ohne eigenen Google-Schlüssel. Ist einer eingefügt, kommen Drive-Dateien und -Ordner über die Drive-API. Sonst gibt es zwei Schritte: herunterladen, dann auswählen. ZIP-Dateien packt take() aus */
+   Einzelne Dateien gibt Dropbox an Webseiten heraus. Ganze Ordner nicht, und Google Drive antwortet
+   fremden Webseiten nur über die Drive API mit Schlüssel. Wo das nicht klappt, gibt es zwei Schritte: herunterladen, dann auswählen. ZIP-Dateien packt take() aus */
 const NODRIVE='Google Drive gibt das nicht heraus. Tippe dort auf „Teilen“, stell „Jeder, der über den Link verfügt“ ein und versuch es nochmal.';
 const SHUT='Dropbox gibt diese Datei nicht heraus. Tippe dort auf „Teilen“, stell „Jeder mit dem Link“ ein und kopier den Link neu.';
-/* Google Drive mit eigenem Schlüssel. Er bleibt in diesem Browser und geht nur an Google */
-const GKEY='promo-gkey',gkey=()=>{try{return localStorage.getItem(GKEY)||''}catch(_){return ''}};
+/* Google Drive. Der Schlüssel ist absichtlich öffentlich: Google nimmt ihn nur von dieser Webseite und nur für die Drive API an,
+   und er öffnet nur Dateien, die ohnehin für jeden mit Link freigegeben sind. Ein selbst eingefügter Schlüssel hat Vorrang und bleibt in diesem Browser */
+const GOWN='AIzaSyC4vU_ri58z64sVb2Lau18OIS_pZHGdNtc',GKEY='promo-gkey',gkey=()=>{try{return localStorage.getItem(GKEY)||GOWN}catch(_){return GOWN}};
 const keyIn=t=>/^[\w.-]{30,120}$/.test(t.trim())?t.trim():'';
 const DAPI='https://www.googleapis.com/drive/v3/files';
 const dhead=(l,key=gkey())=>({'X-Goog-Api-Key':key,...(l&&l.rk?{'X-Goog-Drive-Resource-Keys':l.id+'/'+l.rk}:{})});
