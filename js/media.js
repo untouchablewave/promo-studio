@@ -195,8 +195,8 @@ function demoSong(){
   }
   return b;
 }
-const DEMO=[['Laser',0],['DJ-Pult',1],['Crowd',2],['LED-Wand',3],['Mixer',4]];
-function demoDraw(k,c,t,W,H){
+const DEMO=[['Laser',0],['Platte',1],['Crowd',2],['LED-Wand',3],['Pads',4]];
+function demoFlach(k,c,t,W,H){
   c.save();c.scale(W/108,H/192);
   const bg=c.createLinearGradient(0,0,0,192);bg.addColorStop(0,['#120a26','#0a1a2e','#25103a','#0b0b18','#101624'][k]);bg.addColorStop(1,['#38206a','#1f5b7c','#7a3a86','#24204f','#2b3f5c'][k]);
   c.fillStyle=bg;c.fillRect(0,0,108,192);

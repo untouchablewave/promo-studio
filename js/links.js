@@ -117,7 +117,7 @@ async function take(fs){
   if(s)await addSong(s);if(v.length)await addClips(v);
   if(bad)say('Diese ZIP-Datei lässt sich nicht öffnen. Lade sie nochmal herunter.');else if(!a.length&&!v.length)say('Darin sind weder Song noch Clips.');
 }
-const show=(...k)=>{dlg.replaceChildren(...k.flat().filter(Boolean));if(!dlg.open)dlg.showModal()};
+const show=(...k)=>{dlg.replaceChildren(...k.flat().filter(Boolean));if(!dlg.open)dlg.showModal();dlg.scrollTop=0};
 const shut=()=>new Promise(r=>{if(!dlg.open)return r();dlg.addEventListener('close',r,{once:true});dlg.close()});
 const askSong=a=>new Promise(r=>{let s=null;show(h2('Welcher Song?'),el('div',{className:'songs'},...a.map(f=>btn(f.name,()=>{s=f;dlg.close()}))),row(btn(S.demo?'Keinen davon':'Meinen Song behalten',()=>dlg.close(),'w')));dlg.addEventListener('close',()=>r(s),{once:true})});
 // Was aus dem Ordner soll geholt werden? Alles ist angehakt
