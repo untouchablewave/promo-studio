@@ -57,7 +57,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
       if(v.readyState>=2&&v.videoWidth&&!(v.seeking&&this.on))img={src:v,w:v.videoWidth,h:v.videoHeight};
       if(this.on){this.get(i+1);if(!(PHONE&&this.inTr(i)))this.get(i+2);for(const p of this.pool)if(p!==x&&p!==y&&!p.v.paused)p.v.pause()}
     }
-    drawFrame(stage,START.bild(),A,s,t,img,this.on,out,S.scenes[i-1]);LICHT.frame(t,this.on);
+    drawFrame(stage,START.bild(),A,s,t,img,this.on,out,S.scenes[i-1]);LICHT.frame(t,this.on,!!img);
     $('time').replaceChildren(ft(t),el('small',{textContent:' / '+ft(S.len)}));
     $('head').style.left=t/S.len*100+'%';
     lineMark();
@@ -86,7 +86,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
   still(){if(this.on||!A||!S.scenes.length)return;this.mute=true;this.t0=performance.now()/1000-this.t;this.on=true;this.last=0;ui();this.tick()},
   // kurz eine Stelle vorspielen und dorthin zurückkehren
   async loop(a,b,back,n){this.stop();a=clamp(a,0,S.len-.1);b=Math.min(b,S.len-.03);this.t=a;await this.play();this.end=[clamp(back,0,S.len-.02),b,n||Math.min(5,Math.ceil(1.7/Math.max(.2,b-a))),a]},
-  stop(){this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}this.mute=false;if(this.on){this.on=false;this.pool.forEach(p=>{p.v.pause();p.want=-1});ui();warm()}},
+  stop(){this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}this.mute=false;if(this.on){this.on=false;LICHT.kick(null);this.pool.forEach(p=>{p.v.pause();p.want=-1});ui();warm()}},
   seek(t){const on=this.on;this.stop();this.t=clamp(t,0,S.len-.02);on?this.play():this.show()},
   drop(){this.pool.forEach(p=>{p.v.removeAttribute('src');p.v.load();p.v.remove()});this.pool=[]}
 };

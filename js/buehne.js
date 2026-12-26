@@ -4,7 +4,9 @@ const el=(t,p={},...k)=>{const e=document.createElement(t);for(const x in p){if(
 const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
 const LICHT={n:0,amb:null,ph:-1,led:-1,
   // Nach jedem Bild der Vorschau: Licht hinter der Oberfläche nachführen und auf den Kick reagieren
-  frame(t,on){
+  frame(t,on,img){
+    // Bis der erste Clip geladen ist, bleibt auf der Startseite die Platte stehen statt eines schwarzen Bildes
+    if(START.on&&!START.da){if(!img)return;START.da=true}
     const src=$('cv');if(!this.amb)this.amb=[$('amb'),$('ibg')].map(c=>c.getContext('2d',{alpha:false}));
     if(START.on){START.c.drawImage(src,0,0,START.cv.width,START.cv.height)}
     if(this.n++%(on?3:1)===0){const [a,b]=this.amb,c=START.on?b:a;c.imageSmoothingQuality='medium';c.globalAlpha=on?.45:1;c.drawImage(src,0,0,c.canvas.width,c.canvas.height)}
@@ -19,14 +21,14 @@ const LICHT={n:0,amb:null,ph:-1,led:-1,
 };
 // Eine gezackte Risskante von oben nach unten, als Punkte in Prozent
 const rissKante=(seed,amp=9,n=26)=>Array.from({length:n+1},(_,i)=>[50+Math.sin(i*.55+seed)*amp*.6+(rnd(i,seed)-.5)*amp*.75,i/n*100]);
-const START={on:true,cv:null,c:null,raf:0,own:false,
+const START={on:true,cv:null,c:null,raf:0,own:false,da:false,
   init(){
     this.cv=$('icv');this.c=this.cv.getContext('2d',{alpha:false});$('sGo').onclick=()=>this.weg();$('sLoad').onclick=()=>{$('fSong').click();this.weg()};
     let skip=location.hash==='#studio';try{skip=skip||!!sessionStorage.getItem('promo-in')}catch(_){}
     if(skip){this.on=false;$('start').hidden=true;document.body.classList.remove('vorn');return}this.sperre(true);
     let alt=null;try{alt=JSON.parse(localStorage.getItem('promo-studio')||'null')}catch(_){}
     this.knoepfe(!!alt&&!alt.demo,alt&&alt.name);let l=-99;
-    const t0=performance.now(),go=()=>{if(!this.on||this.own!==false)return;this.raf=requestAnimationFrame(go);const n=performance.now();if(n-l<30)return;l=n;this.c.save();demoDraw(1,this.c,(performance.now()-t0)/1000,this.cv.width,this.cv.height);this.c.restore();const b=$('ibg').getContext('2d',{alpha:false});b.drawImage(this.cv,0,0,b.canvas.width,b.canvas.height)};go();
+    const t0=performance.now(),go=()=>{if(!this.on||this.da)return;this.raf=requestAnimationFrame(go);const n=performance.now();if(n-l<30)return;l=n;this.c.save();demoDraw(1,this.c,(performance.now()-t0)/1000,this.cv.width,this.cv.height);this.c.restore();const b=$('ibg').getContext('2d',{alpha:false});b.drawImage(this.cv,0,0,b.canvas.width,b.canvas.height)};go();
   },
   // Die Tasten sind sofort da, auch wenn im Hintergrund noch geladen wird
   knoepfe(m,name){
@@ -38,7 +40,7 @@ const START={on:true,cv:null,c:null,raf:0,own:false,
   // Projekt oder Beispiel ist bereit: die eigene Vorschau läuft stumm als Hintergrund
   sperre(v){for(const x of document.querySelectorAll('header,main'))x.inert=v},
   bereit(){
-    this.own=null;cancelAnimationFrame(this.raf);if(!this.on)return this.sag();const m=!S.demo;this.knoepfe(m,S.name);
+    this.own=null;if(!this.on)return this.sag();const m=!S.demo;this.knoepfe(m,S.name);
     P.t=0;Promise.all((m?[S.style]:this.STILE).map(needStyle)).then(()=>{this.schrift=true},()=>{}).then(()=>this.play());
   },
   play(){if(this.on&&!P.on&&!document.hidden)RUHIG.matches?P.show():P.still()},
