@@ -5,7 +5,7 @@ const ft=s=>{s=Math.max(0,s);const m=Math.floor(s/60+1e-6);return m+':'+(Math.fl
 let sayT;const say=x=>{$('say').textContent=x;$('say').classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.remove('on'),4200)};
 
 /* ---------- Zustand ---------- */
-let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,trPool:[],trLen:.3,gain:0,fade:1};
+let S={v:1,demo:true,name:'Beispiel',songKey:'',bpm:148,phase:0,start:0,len:20,cut:'flow',seed:0,cutV:2,clips:[],scenes:[],lines:[],style:'eis',col:'',size:150,y:64,ls:0,rot:0,anim:'pop',idle:'none',tb:.3,mode:'zeile',upper:true,showText:true,look:'orig',bright:0,con:0,sat:0,flash:'#a24dff',fx:{strobe:.45,zoom:.7,rgb:.5,shake:.3,every:1},ov:{},pack:'mix',pool:[],fxRate:.65,trV:2,trRate:1,trPool:[],trLen:.3,gain:0,fade:1};
 let song=null,A=null,mix=null,mixKey='',tab='song',sel=0,selL=0,past=[],future=[],lastKey='',lastT=0,busy=false,opened=null;
 const beat=()=>60/S.bpm;
 function edit(fn,key){
@@ -28,62 +28,6 @@ addEventListener('pagehide',flush);
 const keep=(k,f)=>DB.set(k,f).catch(()=>say('Zu wenig Speicher: Beim nächsten Öffnen musst du Song und Clips neu laden.'));
 function regrid(){if(A)Object.assign(A,grid(A.env,A.hit,S.bpm,S.phase,A.dur))}
 
-/* ---------- Schnitt ---------- */
-function bounds(){
-  const p=beat(),b0=Math.ceil((S.start-S.phase)/p-.02),end=S.start+S.len,out=[0];let b=b0,i=0;
-  const pat=[2,2,1,1,2,4,2,1,1];
-  while(b0-b>-4000){
-    const t=S.phase+b*p-S.start;if(t>=S.len-.2)break;
-    if(t>.25)out.push(t);
-    if(S.cut==='mix')b+=pat[i++%pat.length];
-    else{const off=(((b-A.bar)%S.cut)+S.cut)%S.cut;b+=S.cut-off}
-  }
-  out.push(end-S.start);return out;
-}
-const live=()=>S.clips.filter(c=>!c.off&&M.has(c.id));
-function pick(d,prev,used){
-  let best=null,bs=-1;
-  for(const c of live()){
-    const m=M.get(c.id),cnt=used.filter(u=>u.clip===c.id).length;
-    for(const th of m.thumbs){
-      const at=clamp(th.t-d/2,0,Math.max(0,m.dur-d-.05));
-      if((c.ban||[]).some(([a,b])=>at<b&&at+d>a))continue;
-      let s=(th.score||.5)*(.55+Math.random()*.6)/(1+cnt*.45);
-      if(prev&&prev.clip===c.id)s*=.25;
-      if(used.some(u=>u.clip===c.id&&Math.abs(u.at-at)<Math.max(.8,d)))s*=.3;
-      if(s>bs){bs=s;best={clip:c.id,at}}
-    }
-  }
-  return best||{clip:(live()[0]||{}).id||'',at:0};
-}
-/* Mischungen: welche Effekte und Übergänge die Automatik nimmt (Name*Gewicht) */
-const PACKS=[
-  ['mix','Bunt gemischt','basszoom*4 push*3 pull*2 pump*2 shake*2 rgb*2 chroma*2 glitch*2 glow*2 trails*2 mirror triple split prism laser aura outline duo fisheye echo radial vhs orbit snap*2 clone leak edges sort slice hand*2 stretch','whipl*2 whipr*2 whipu*2 whipd zoomin*3 zoomout*2 cflash*2 flash glitch*2 rgbslide*2 spin*2 burn*2 slidel slideu split shake*2 cover turn mirror wipeglow*2 blur roll luma rip'],
-  ['club','Club','basszoom*4 pump*3 push*2 laser*2 lighttunnel*2 aura*2 glow*3 trails*2 disco cstrobe duo*2 duopink camflash radial*2 spot rays prism mirror quad outline*2 colorburn','cflash*3 zoomin*3 zoomout*2 whipl*2 whipr*2 whipu*2 glowx*2 wipeglow*3 rgbslide*2 flash spin luma mirror*2 circle leak'],
-  ['hart','Hart','shake*3 vib*2 snap*3 glitch*3 blocks*2 datamosh*2 channel*2 chroma*2 roll*2 bulge*2 stretch*2 negflash xray sort signal silhouette slice*2 shift shatter spinblur strobe','glitch*3 shake*3 strobo*2 blocks*2 rgbslide*2 tv mosh*2 flash whipd*2 whipl whipr zoomin*2 split*2 tiles'],
-  ['traum','Weich','breathe*3 dream*3 glow*2 leak*2 ghost*2 echo double*2 sweep*2 push*2 pull*2 hand*2 shutter orbit anamorph liquid tiltshift selfdouble slowmo*2','fade*3 blur*3 leak*2 luma*2 dissolve*2 liquid*2 glowx*2 zoomin circle'],
-  ['retro','Retro','vhs*3 crt*2 film8*3 dust*2 camcorder*2 digicam*2 tvon misprint*2 projector strip polaroid leak filmburn rgb hand*2','tv*2 burn*3 roll*3 flash pixel*2 leak*2 fade black slidel whipu'],
-  ['grafik','Grafik','newsprint*3 edges*2 comic*2 sketch copy*2 paperrip*2 lines topo duo*2 duoice popart*2 frame split*2 triple grid4 chalk diag strips outline','rip*3 split*2 tiles wipeglow bars*2 cover*2 blinds clock'],
-  ['tempo','Tempo','ramp*3 stutter*3 rewind*2 stopmo*2 skip*2 slowmo*2 fast*2 basszoom*2 snap push motion*2','whipl*2 whipr*2 whipu*2 whipd*2 zoomin*2 zoomout*2 spin*2 warp shake roll'],
-  ['clean','Schlicht','push*3 pull*3 basszoom pump hand*2 breathe*2','fade*3 blur*2 slidel slideu zoomin cover wipe'],
-  ['own','Eigene Auswahl','','']];
-const drawLot=(list,not)=>{const o=list.map(x=>x.split('*')).map(([i,w])=>[i,+w||1]).filter(x=>!not.includes(x[0]));let r=Math.random()*o.reduce((a,x)=>a+x[1],0);for(const x of o)if((r-=x[1])<0)return x[0];return null};
-const lot=(L,out,k)=>drawLot(L,L.length>1?out.map(x=>x[k]).filter(v=>v&&v!=='none'&&v!=='cut').slice(-Math.min(9,Math.ceil(L.length*.45))):[]); // nicht so schnell wiederholen
-const packOf=()=>PACKS.find(x=>x[0]===S.pack)||PACKS[0];
-const autoTr=out=>out.length&&Math.random()<S.trRate&&lot(S.trPool.length?S.trPool:(packOf()[3]||PACKS[0][3]).split(' '),out,'tr')||'cut';
-const autoFx=out=>({fx:Math.random()<S.fxRate&&lot(S.pack==='own'?S.pool:packOf()[2].split(' '),out,'fx')||'none',tr:autoTr(out)});
-const retr=()=>S.scenes.forEach((s,i)=>{if(!s.lock)s.tr=autoTr(S.scenes.slice(0,i))});
-const refx=()=>S.scenes.forEach((s,i)=>{if(!s.lock)Object.assign(s,autoFx(S.scenes.slice(0,i)))});
-// neu=true mischt alles außer gesperrten Szenen neu, sonst bleiben vorhandene Szenen erhalten
-function cutScenes(neu){
-  if(!A)return;const b=bounds(),old=S.scenes,out=[];
-  for(let i=0;i<b.length-1;i++){
-    const o=old[i],d=b[i+1]-b[i],alive=o&&live().some(c=>c.id===o.clip);
-    if(o&&alive&&(!neu||o.lock)){const m=M.get(o.clip);out.push({...o,a:b[i],b:b[i+1],at:clamp(o.at,0,Math.max(0,m.dur-d-.05))})}
-    else out.push({a:b[i],b:b[i+1],...pick(d,out[i-1],out),...autoFx(out),lock:false});
-  }
-  S.scenes=out;sel=clamp(sel,0,out.length-1);
-}
 const sceneAt=t=>{let i=S.scenes.findIndex(s=>t<s.b);return i<0?S.scenes.length-1:i};
 
 /* ---------- Vorschau ---------- */
@@ -91,11 +35,11 @@ const stage=makeStage($('cv')),demoCv=newCanvas(270,480),demoCv2=newCanvas(270,4
 let AC=null;
 const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
   inTr(i){const s=S.scenes[i];return this.on&&i>0&&hasTr(s)&&this.t-s.a<trLen(S,s)},
-  key:s=>s.clip+'|'+s.at.toFixed(3)+'|'+s.a.toFixed(3),
+  key(s){let i=S.scenes.indexOf(s);while(i>0&&isTake(S.scenes[i],S.scenes[i-1]))i--;s=S.scenes[i]||s;return s.clip+'|'+s.at.toFixed(3)+'|'+s.a.toFixed(3)}, // läuft die Aufnahme weiter, bleibt es dasselbe Video
   get(i){
     const s=S.scenes[i],m=s&&M.get(s.clip);if(!m||m.demo!=null)return null;
     const k=this.key(s);let x=this.pool.find(p=>p.k===k);if(x)return x;
-    const cur=sceneAt(this.t),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(this.key);
+    const cur=sceneAt(this.t),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(s=>this.key(s));
     if(this.pool.length<(PHONE?3:4)){x={v:mkVideo()};x.v.addEventListener('seeked',()=>{if(!P.on)P.paint()});x.v.addEventListener('loadeddata',()=>{if(!P.on)P.paint()});this.pool.push(x)}
     else x=this.pool.find(p=>!near.includes(p.k))||this.pool[0];
     x.v.pause();if(x.url!==m.url){x.url=m.url;x.v.src=m.url;x.v.load()}
@@ -205,12 +149,12 @@ function dropDemo(){S.demo=false;S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c
 async function addClips(fs){
   await opened;if(busy)return;busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
   const bg=LYR.w&&LYR.bg;if(bg)LYR.stop(); // Clips gehen vor, die Erkennung fängt danach neu an
-  past=[];future=[];
+  const vor=!was&&S.scenes.some(s=>s.clip)?JSON.stringify(S):'';past=[];future=[];
   for(const f of fs){
     say(`Clip ${++n} von ${fs.length} wird geladen …`);const id=uid();
     try{const m=await loadClip(f,id);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++;await keep('clip:'+id,f)}catch(e){console.error(f.name,e);bad.push(f.name)}
   }
-  busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(false)}
+  busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(true);if(vor)past.push(vor)}
   say(bad.length?`${bad.length===1?bad[0]+' kann':bad.length+' Clips können'} hier nicht gelesen werden. Speichere sie als MP4 (H.264).`:ok+(ok===1?' Clip':' Clips')+' geladen und im Takt geschnitten.');
   ui();changed();panel();if(bg)LYR.auto1='';if(ok||bg)LYR.auto();
 }
@@ -300,7 +244,7 @@ const PANELS={
       ...S.clips.map(c=>{const m=M.get(c.id),t=newCanvas(TW,TH);if(m)t.getContext('2d').drawImage(m.thumbs.reduce((a,b)=>b.score>a.score?b:a).cv,0,0);
         const s=el('span',{textContent:c.name},el('small',{textContent:ft(c.dur)+(c.off?' · aus':'')}));
         return el('div',{className:'clip'+(c.off?' off':'')},t,s,btn(c.off?'Nutzen':'Aus',()=>{edit(()=>{c.off=!c.off;cutScenes(false)});panel()}),btn('✕',()=>{edit(()=>{S.clips=S.clips.filter(x=>x.id!==c.id);cutScenes(false)});panel()},'ic',{'aria-label':c.name+' entfernen'}))}),
-      h3('Schnitt-Tempo'),picks([[1,'Jeder Schlag'],[2,'Alle 2'],[4,'Alle 4'],[8,'Alle 8'],['mix','Gemischt']],S.cut,v=>edit(()=>{S.cut=v;cutScenes(true)}))];
+      h3('Schnitt'),picks([['flow','Mit Flow'],['ruhig','Ruhiger'],['flott','Schneller'],[2,'Stur alle 2'],[4,'Stur alle 4'],[1,'Jeder Schlag']],S.cut,v=>edit(()=>{S.cut=v;cutScenes(true)})),para('„Mit Flow“ folgt dem Aufbau des Songs und lässt gute Stellen länger laufen.')];
   },
   szene(){
     const s=S.scenes[sel];if(!s||!live().length)return [h2('Szene'),para('Lade zuerst Clips.')];
@@ -316,7 +260,7 @@ const PANELS={
     const shots=el('div',{className:'shots'});
     live().forEach(k=>M.get(k.id).thumbs.forEach(th=>{const cv=newCanvas(TW,TH);cv.getContext('2d').drawImage(th.cv,0,0);const at=clamp(th.t-d/2,0,Math.max(0,M.get(k.id).dur-d-.05));
       shots.append(el('button',{type:'button',className:k.id===s.clip&&Math.abs(at-s.at)<.05?'on':'','aria-label':k.name+' bei '+ft(th.t),onclick:()=>{edit(()=>{s.clip=k.id;s.at=at;s.lock=true});go()}},cv))}));
-    const swap=()=>Object.assign(s,pick(d,S.scenes[sel-1],S.scenes.filter(x=>x!==s).concat({clip:s.clip,at:s.at})));
+    const swap=()=>Object.assign(s,pick(d,S.scenes[sel-1],S.scenes.filter(x=>x!==s).concat({clip:s.clip,at:s.at,a:s.a,b:s.b}),s.e));
     return [...head,row(btn('Andere Stelle',()=>{edit(swap);go()},'go'),btn(s.lock?'Gesperrt':'Behalten',()=>{edit(()=>s.lock=!s.lock);panel()},'',{'aria-pressed':String(!!s.lock)}),
         btn('Nie wieder zeigen',()=>{edit(()=>{const bad=[Math.max(0,s.at-.2),s.at+d+.2];c.ban=(c.ban||[]).concat([bad]);S.scenes.forEach((x,i)=>{if(x.clip===c.id&&x.at<bad[1]&&x.at+(x.b-x.a)>bad[0]){x.lock=false;Object.assign(x,pick(x.b-x.a,S.scenes[i-1],S.scenes.filter(q=>q!==x)))}})});say('Diese Stelle kommt nicht mehr vor.');go()})),
       m.dur>d+.1?slider('Beginn im Clip',0,Math.max(.1,m.dur-d-.05),.04,s.at,ft,v=>{s.at=v;s.lock=true;P.t=s.a+.001}):null,h3('Oder selbst aussuchen'),shots];
@@ -519,16 +463,16 @@ async function boot(){
     try{
       const f=await DB.get('song');
       if(f){say('Dein letztes Projekt wird geöffnet …');song=await decodeSong(f);A=await analyse(song);S={...S,...old,fx:{...S.fx,...old.fx},ov:{...old.ov}};S.style=styleOf(S.style).id;S.scenes.forEach(x=>{if(x.fx==='whip'){x.fx='none';x.tr='whipu'}if(!fxOf(x.fx))x.fx='none'});
-        if(!(old.trV>=2)){S.trV=2;S.trRate=1;S.trPool=(S.pool||[]).filter(x=>x.startsWith('t:')).map(x=>x.slice(2));S.pool=(S.pool||[]).filter(x=>!x.startsWith('t:'));S.scenes.forEach((x,i)=>{if((!x.tr||x.tr==='cut')&&(!x.lock||x.tr===undefined))x.tr=autoTr(S.scenes.slice(0,i))})}
+        if(!(old.trV>=2)){S.trV=2;S.trRate=1;S.trPool=(S.pool||[]).filter(x=>x.startsWith('t:')).map(x=>x.slice(2));S.pool=(S.pool||[]).filter(x=>!x.startsWith('t:'));S.scenes.forEach((x,i)=>{if((!x.tr||x.tr==='cut')&&(!x.lock||x.tr===undefined))x.tr=autoTr(S.scenes.slice(0,i),x)})}
         regrid();
         for(const c of S.clips){try{const b=await DB.get('clip:'+c.id);if(!b)throw 0;await loadClip(b,c.id)}catch(_){c.gone=true}}
-        const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);cutScenes(false);ok=true;
-        say(g?`${g} Clips konnten nicht wieder geladen werden. Bitte neu hinzufügen.`:'Dein letztes Projekt ist wieder da.')}
+        const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);const alt=!(old.cutV>=2)&&!S.scenes.some(x=>x.lock)&&(S.cut===2||S.cut==='mix');S.cutV=2;if(alt){past.push(JSON.stringify(S));S.cut='flow'}cutScenes(alt);ok=true;
+        say(g?`${g} Clips konnten nicht wieder geladen werden. Bitte neu hinzufügen.`:alt?'Dein Video ist mit dem neuen Schnitt neu geschnitten. „Rückgängig“ holt den alten zurück.':'Dein letztes Projekt ist wieder da.')}
     }catch(e){console.error(e)}
   }
   if(!ok)await demo();
-  try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k))DB.del(k)}catch(_){}
-  busy=false;ui();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)say(c)}
+  try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k.replace(/^look:/,'clip:')))DB.del(k)}catch(_){}
+  busy=false;ui();histBtns();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)say(c)}
   needStyle(S.style).then(()=>{P.show();warm()}).catch(()=>{});
 }
 opened=boot().catch(e=>{console.error(e);busy=false});

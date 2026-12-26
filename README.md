@@ -13,6 +13,7 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 
 Die Effekte rechnet die Grafikkarte (WebGL, `js/gl.js`). Ein neuer Effekt ist dort eine Zeile:
 `id|Name|Gruppe|Merkmale|Rechnung`. Schriftstile stehen in `js/text.js`.
+Die Schnittautomatik (Clips ansehen, Songaufbau, Auswahl der Stellen, Effekte dosieren) steht in `js/cut.js`.
 
 Browser: Chrome oder Edge am Computer, Chrome auf Android, Safari ab iOS 16.4 auf dem iPhone.
 

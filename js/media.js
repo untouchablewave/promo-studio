@@ -128,27 +128,23 @@ async function loadClip(file,id){
     if(!v.videoWidth)throw new Error('format');
     let dur=v.duration;
     if(!isFinite(dur)){v.currentTime=1e7;await once(v,'seeked');dur=v.duration}
-    const n=clamp(Math.round(dur/1.5),4,PHONE?8:12),th=[];
-    for(let i=0;i<n;i++){
-      const t=dur*(i+.5)/n;
-      await seekTo(v,t);
-      const c=newCanvas(TW,TH);cover(c.getContext('2d'),v,v.videoWidth,v.videoHeight,TW,TH);
-      th.push({t,cv:c});
-    }
+    const n=clamp(Math.round(dur/1.5),4,PHONE?8:12),snap=t=>{const c=newCanvas(TW,TH);cover(c.getContext('2d'),v,v.videoWidth,v.videoHeight,TW,TH);return {t,cv:c}};let th=[];
+    let look=await DB.get('look:'+id).catch(()=>null);
+    if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}
+    if(!th.length)for(let i=0;i<n;i++){const t=dur*(i+.5)/n;await seekTo(v,t);th.push(snap(t))}
     rate(th);
-    const m={url,file,dur,thumbs:th};M.set(id,m);
+    const m={url,file,dur,thumbs:th,look};M.set(id,m);
     return m;
   }catch(e){URL.revokeObjectURL(url);throw e}
   finally{v.removeAttribute('src');v.load();v.remove()}
 }
 // Bewertet Stellen: Licht und Kontrast zählen, schwarze, neblige oder ausgebrannte Bilder nicht
-function rate(th){
-  for(const x of th){
-    const d=x.cv.getContext('2d').getImageData(0,0,TW,TH).data;let s=0,q=0,n=0,hot=0,black=0;
-    for(let i=0;i<d.length;i+=16){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;s+=l;q+=l*l;n++;if(l>.9)hot++;if(l<.04)black++}
-    const m=s/n,sd=Math.sqrt(Math.max(0,q/n-m*m));x.m=m;
-    x.score=clamp((.35+sd*3)*(1-clamp((hot/n-.1)*2.6,0,.97))*(1-clamp((black/n-.55)*2.2,0,.97)),.02,1.3);
-  }
+function rate(th){for(const x of th)x.score=gradeOf(x.cv.getContext('2d').getImageData(0,0,TW,TH).data,x)}
+function gradeOf(d,x){
+  let s=0,q=0,n=0,hot=0,black=0;
+  for(let i=0;i<d.length;i+=16){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;s+=l;q+=l*l;n++;if(l>.9)hot++;if(l<.04)black++}
+  const m=s/n,sd=Math.sqrt(Math.max(0,q/n-m*m));if(x)x.m=m;
+  return clamp((.35+sd*3)*(1-clamp((hot/n-.1)*2.6,0,.97))*(1-clamp((black/n-.55)*2.2,0,.97)),.02,1.3);
 }
 const thumbAt=(m,t)=>m.thumbs.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
 
