@@ -32,16 +32,14 @@ const rissKante=(seed,amp=9,n=26)=>Array.from({length:n+1},(_,i)=>[50+Math.sin(i
 const START={on:true,cv:null,c:null,raf:0,own:false,da:false,
   init(){
     this.cv=$('icv');this.c=this.cv.getContext('2d',{alpha:false});$('sGo').onclick=()=>this.weg();$('sLoad').onclick=()=>{$('fSong').click();this.weg()};
-    let skip=location.hash==='#studio';try{skip=skip||!!sessionStorage.getItem('promo-in')}catch(_){}
-    if(skip){this.on=false;$('start').hidden=true;document.body.classList.remove('vorn');return}this.sperre(true);
-    let alt=null;try{alt=JSON.parse(localStorage.getItem('promo-studio')||'null')}catch(_){}
-    this.knoepfe(!!alt&&!alt.demo,alt&&alt.name);let l=-99;
+    if(location.hash==='#studio'){this.on=false;$('start').hidden=true;document.body.classList.remove('vorn');return}this.sperre(true);
+    this.knoepfe(false);let l=-99;
     const t0=performance.now(),go=()=>{if(!this.on||this.da)return;this.raf=requestAnimationFrame(go);const n=performance.now();if(n-l<30)return;l=n;this.c.save();demoDraw(1,this.c,(performance.now()-t0)/1000,this.cv.width,this.cv.height);this.c.restore();const b=$('ibg').getContext('2d',{alpha:false});b.drawImage(this.cv,0,0,b.canvas.width,b.canvas.height)};go();
   },
   // Die Tasten sind sofort da, auch wenn im Hintergrund noch geladen wird
   knoepfe(m,name){
     $('sGo').textContent=m?'Weiterschneiden':'Umsehen';$('sLoad').textContent=m?'Neuer Track':'Track laden';$('sGo').className=m?'hell':'glas';$('sLoad').className=m?'glas':'hell';
-    $('sBtn').append(...(m?[$('sGo'),$('sLoad')]:[$('sLoad'),$('sGo')]));$('sSub').textContent=m?name||'Dein letztes Projekt':'Track rein, Clips rein, fertig ist dein Video.';
+    $('sBtn').append(...(m?[$('sGo'),$('sLoad')]:[$('sLoad'),$('sGo')]));$('sSub').textContent=m?name||'Dein Projekt':'Track rein, Clips rein, fertig ist dein Video.';
   },
   // Meldungen vom Laden erst zeigen, wenn die Startseite weg ist
   merk:'',sag(){if(this.merk)say(this.merk);this.merk=''},
@@ -62,7 +60,7 @@ const START={on:true,cv:null,c:null,raf:0,own:false,da:false,
   puls(p){const b=$('start').style;b.setProperty('--p',p);if(p>.82&&this.lp<.5)$('sT').style.setProperty('--r',(Math.random()*2-1).toFixed(2));this.lp=p},lp:0,
   zurueck(){if(this.on||busy)return;P.stop();dlg.open&&dlg.close();this.on=true;this.sperre(true);$('start').hidden=false;document.body.classList.add('vorn');this.bereit()},
   async weg(){
-    if(!this.on)return;this.on=false;try{sessionStorage.setItem('promo-in','1')}catch(_){}
+    if(!this.on)return;this.on=false;
     cancelAnimationFrame(this.raf);this.sperre(false);if(this.own===null)this.sag();if(P.on)P.stop();P.t=S.demo?Math.min(1.2,S.len-.1):0;const st=$('start'),cv=this.cv;st.style.setProperty('--p',0);document.body.classList.remove('vorn');
     const L=rissKante(Math.random()*9),halb=(o,m)=>'polygon('+[...L.map(([x,y],i)=>[x+m(i),y]),...(o>0?[[130,100],[130,0]]:[[-30,100],[-30,0]])].map(([x,y])=>`${x.toFixed(2)}% ${y.toFixed(2)}%`).join()+')';
     if(!RUHIG.matches&&st.animate)try{

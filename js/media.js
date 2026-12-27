@@ -150,16 +150,16 @@ function cover(c,img,iw,ih,W,H,z=1,dx=0,dy=0){
   const s=Math.max(W/iw,H/ih)*z,w=iw*s,h=ih*s;
   c.drawImage(img,(W-w)/2+dx,(H-h)/2+dy,w,h);
 }
-async function loadClip(file,id,neu){
+async function loadClip(file,id){
   const url=URL.createObjectURL(file);let v=null,q=null;
   try{
-    let look=await DB.get('look:'+id).catch(()=>null),klein=await DB.get('klein:'+id).catch(()=>null),th=[],dur=0;if(look&&!(look.length&&'vx' in look[look.length-1]))look=null; // ältere Fassung ohne Schwenk
+    let look=null,klein=null,th=[],dur=0;
     const zahl=()=>clamp(Math.round(dur/1.5),4,PHONE?8:12),leer=(c=newCanvas(TW,TH))=>[c,c.getContext('2d')];
     // Direkt über den Decoder: schneller als ein Videofenster, und die kleine Fassung für die Vorschau entsteht gleich mit
-    q=await FILM.quelle({file:klein||file});
+    q=await FILM.quelle({file});
     if(q)try{
       dur=await q.tr.computeDuration()-q.t0;if(!(dur>.1))throw new Error('Länge');const n=zahl();
-      if(!klein&&neu&&dur<=60){const w=await FILM.durch(file,{dur,n});if(w){klein=w.klein;if(klein)DB.set('klein:'+id,klein).catch(()=>{});if(w.look){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}}
+      if(dur<=60){const w=await FILM.durch(file,{dur,n});if(w){klein=w.klein;if(w.look){look=w.look;th=w.th}}}
       if(!th.length)for await(const x of q.sink.samplesAtTimestamps(Array.from({length:n},(_,i)=>q.t0+dur*(i+.5)/n)))if(x){const [c,g]=leer(),w=x.displayWidth,h=x.displayHeight,z=Math.max(TW/w,TH/h);x.draw(g,(TW-w*z)/2,(TH-h*z)/2,w*z,h*z);th.push({t:dur*(th.length+.5)/n,cv:c});x.close()}
     }catch(e){console.warn('Clip über Videofenster:',e&&e.message||e);dur=0;th=[]}
     if(!dur){
@@ -168,7 +168,7 @@ async function loadClip(file,id,neu){
       if(!v.videoWidth)throw new Error('format');
       dur=v.duration;if(!isFinite(dur)){v.currentTime=1e7;await once(v,'seeked');dur=v.duration}
     }
-    const n=zahl();if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}
+    const n=zahl();if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th}}
     if(!th.length)for(let i=0;i<n;i++){const t=dur*(i+.5)/n,[c,g]=leer();await seekTo(v,t);cover(g,v,v.videoWidth,v.videoHeight,TW,TH);th.push({t,cv:c})}
     rate(th);
     const m={url,file,dur,thumbs:th,look,klein};M.set(id,m);
@@ -222,11 +222,3 @@ function demoClip(k,id){
   const th=[];for(let i=0;i<8;i++){const c=newCanvas(TW,TH);demoDraw(k,c.getContext('2d'),i+.5,TW,TH);th.push({t:i+.5,cv:c})}
   rate(th);const m={demo:k,dur:8,thumbs:th};M.set(id,m);return m;
 }
-
-/* ---------- Projekt im Browser merken ---------- */
-const DB={
-  open(){return this.p||(this.p=new Promise((r,j)=>{const q=indexedDB.open('promo-studio',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}))},
-  async run(mode,fn){const d=await this.open();return new Promise((r,j)=>{const x=d.transaction('f',mode),q=fn(x.objectStore('f'));x.oncomplete=()=>r(q&&q.result);x.onerror=x.onabort=()=>j(x.error)})},
-  get(k){return this.run('readonly',s=>s.get(k))},set(k,v){return this.run('readwrite',s=>s.put(v,k))},
-  del(k){return this.run('readwrite',s=>s.delete(k))},clear(){return this.run('readwrite',s=>s.clear())}
-};

@@ -11,7 +11,7 @@ function edit(fn,key){
   if(!key||key!==lastKey||now-lastT>1200){past.push(JSON.stringify(S));if(past.length>80)past.shift()}
   lastKey=key||'';lastT=now;future=[];fn();changed();
 }
-function changed(){FILM.pruef=true;save();histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
+function changed(){FILM.pruef=true;histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
 // Schriftbilder vorbereiten, damit beim Abspielen nichts stockt
 let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0,j=0;const go=()=>{if(P.on||busy)return;if(j<S.scenes.length){while(j<S.scenes.length&&!warmScene(stage,S.scenes[j++]));warmT=setTimeout(go,20);return}if(i>=L.length)return;const x=L[i++].x,ws=S.upper?wordsOf(x):x.split(/\s+/).filter(Boolean);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
 function histBtns(){$('undo').disabled=!past.length;$('redo').disabled=!future.length}
@@ -20,10 +20,6 @@ function travel(a,b){
   if(was!==[S.bpm,S.phase].join())regrid();
   sel=clamp(sel,0,S.scenes.length-1);P.stop();P.t=Math.min(P.t,S.len);changed();panel();
 }
-let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('promo-studio',JSON.stringify(S))}catch(_){}},300)}
-const flush=()=>{try{localStorage.setItem('promo-studio',JSON.stringify(S))}catch(_){}};
-addEventListener('pagehide',flush);
-const keep=(k,f)=>DB.set(k,f).catch(()=>say('Zu wenig Speicher: Beim nächsten Öffnen musst du Song und Clips neu laden.'));
 function regrid(){if(A)Object.assign(A,grid(A.env,A.hit,S.bpm,S.phase,A.dur,A.ear))}
 
 
@@ -139,7 +135,7 @@ new ResizeObserver(()=>drawTL()).observe($('scroll'));
 /* ---------- Dateien ---------- */
 const isAudio=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|aiff?|ogg)$/i.test(f.name);
 async function addSong(f){
-  await opened;if(busy)return; // ein altes Projekt erst fertig öffnen, sonst überschreibt es den neuen Song
+  await opened;if(busy)return;
   LYR.stop();busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
   try{
     const b=await decodeSong(f),an=await analyse(b);
@@ -147,7 +143,6 @@ async function addSong(f){
     if(S.demo)dropDemo();
     Object.assign(S,{name:f.name.replace(/\.[^.]+$/,''),songKey:f.name+f.size,bpm:an.bpm,phase:an.phase,lines:[]});
     S.len=b.duration<=45?b.duration:25;setStart(b.duration<=45?0:an.drops.length?an.phase+an.drops[0]*60/an.bpm:0,true);
-    keep('song',f);
     say(`${String(an.bpm).replace('.',',')} BPM erkannt.`+(live().length?' Den Songtext holst du unter „Text“.':' Jetzt deine Clips laden.'));
     if(!live().length)tab='clips';
   }catch(e){console.error(e);say('Diesen Song kann der Browser nicht lesen. Probier MP3 oder WAV.')}
@@ -160,7 +155,7 @@ async function addClips(fs){
   const vor=!was&&S.scenes.some(s=>s.clip)?JSON.stringify(S):'';past=[];future=[];
   for(const f of fs){
     say(`Clip ${++n} von ${fs.length} wird geladen …`);const id=uid();
-    try{const m=await loadClip(f,id,true);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++;await keep('clip:'+id,f)}catch(e){console.error(f.name,e);bad.push(f.name)}
+    try{const m=await loadClip(f,id);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++}catch(e){console.error(f.name,e);bad.push(f.name)}
   }
   busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(true);if(vor)past.push(vor)}
   say(bad.length?`${bad.length===1?bad[0]+' kann':bad.length+' Clips können'} hier nicht gelesen werden. Speichere sie als MP4 (H.264).`:ok+(ok===1?' Clip':' Clips')+' geladen und im Takt geschnitten.');
@@ -249,7 +244,7 @@ const PANELS={
   },
   clips(){
     return [h2('Deine Clips'),row(btn('Clips laden',()=>$('fClip').click(),'go'),btn('Link von Dropbox oder Drive',()=>linkDlg(),'w')),
-      S.demo?para('Gerade siehst du Beispielbilder. Sobald du eigene Clips lädst, verschwinden sie.'):para('Alles bleibt auf deinem Gerät, nichts wird hochgeladen.'),
+      S.demo?para('Gerade siehst du Beispielbilder. Sobald du eigene Clips lädst, verschwinden sie.'):para('Nichts wird hochgeladen, alles passiert auf deinem Gerät. Beim nächsten Öffnen startet die Seite wieder leer.'),
       ...S.clips.map(c=>{const m=M.get(c.id),t=newCanvas(TW,TH);if(m)t.getContext('2d').drawImage(m.thumbs.reduce((a,b)=>b.score>a.score?b:a).cv,0,0);
         const s=el('span',{textContent:c.name},el('small',{textContent:ft(c.dur)+(c.off?' · aus':'')}));
         return el('div',{className:'clip'+(c.off?' off':'')},t,s,btn(c.off?'Nutzen':'Aus',()=>{edit(()=>{c.off=!c.off;cutScenes(false)});panel()}),btn('✕',()=>{edit(()=>{S.clips=S.clips.filter(x=>x.id!==c.id);cutScenes(false)});panel()},'ic',{'aria-label':c.name+' entfernen'}))}),
@@ -347,7 +342,7 @@ const BULK={on:false,box(){
 }};
 const TAP={on:false,
   start(){this.on=true;tab='text';SUB.text='zeilen';P.stop();P.t=0;panel();$('panel').scrollTop=0;setTimeout(()=>P.play(),500)},
-  hit(){if(!P.on&&P.t<S.len-.2)return void P.play();const i=S.lines.findIndex(l=>l.t==null);if(i<0)return TAP.end();const t=S.start+Math.max(0,P.t-.08),l=S.lines[i],pr=S.lines[i-1];l.t=t;l.e=Math.min(t+4,S.start+S.len);if(pr&&pr.e>t)pr.e=t;save();drawTL();if(i===S.lines.length-1)TAP.end();else panel()},
+  hit(){if(!P.on&&P.t<S.len-.2)return void P.play();const i=S.lines.findIndex(l=>l.t==null);if(i<0)return TAP.end();const t=S.start+Math.max(0,P.t-.08),l=S.lines[i],pr=S.lines[i-1];l.t=t;l.e=Math.min(t+4,S.start+S.len);if(pr&&pr.e>t)pr.e=t;drawTL();if(i===S.lines.length-1)TAP.end();else panel()},
   end(){TAP.on=false;panel();if(!S.lines.some(l=>l.t==null))say('Alle Zeilen sitzen. Unten kannst du sie noch verschieben.')}};
 function drawOver(cv){
   if(!cv.isConnected)return;const w=cv.clientWidth,h=cv.clientHeight,r=2;cv.width=w*r;cv.height=h*r;const c=cv.getContext('2d');
@@ -372,7 +367,7 @@ const LYR={w:null,msg:'',live:'',p:0,einer:false,
   box(){
     const has=S.lines.length>0,run=[el('div',{className:'pg'},el('div',{id:'lp',style:`width:${this.p*100}%`})),el('p',{id:'lm',textContent:this.msg}),el('p',{id:'ll',className:'live',textContent:this.live}),row(btn('Abbrechen',()=>this.stop(),'w'))];
     if(this.w)return [h3('Songtext wird erkannt'),...run];
-    const lang=el('select',{id:'lang','aria-label':'Sprache'},new Option('Deutsch','german'),new Option('Englisch','english'));lang.value=S.lang||'german';lang.onchange=()=>{S.lang=lang.value;save()};
+    const lang=el('select',{id:'lang','aria-label':'Sprache'},new Option('Deutsch','german'),new Option('Englisch','english'));lang.value=S.lang||'german';lang.onchange=()=>{S.lang=lang.value};
     return [h3(has?'Nochmal aus dem Song holen':'Text aus dem Song holen'),has?null:para('Trennt die Stimme vom Beat, hört die ausgewählte Stelle ab und setzt jedes Wort auf seine Zeit.'),
       row(el('div',{style:'flex:1 1 120px'},lang),btn(has?'Neu erkennen':'Text erkennen',()=>this.go(),has?'w':'go')),
       has?null:para(`Lädt beim ersten Mal 800 MB, also am besten im WLAN. Danach liegt es auf dem Gerät und eine Erkennung dauert ein paar Minuten.${PHONE?' Braucht ein neueres Handy, sonst nimm den Computer.':''}`)].filter(Boolean)},
@@ -384,7 +379,7 @@ const LYR={w:null,msg:'',live:'',p:0,einer:false,
   async auto(){const ok=()=>!this.w&&!busy&&!S.lines.length&&!S.demo&&this.auto1!==S.songKey;if(PHONE||!song||!ok()||!this.own()||!await lyrCached()||!ok())return;this.go(true)},
   async go(bg){
     if(this.w)return;if(!bg)P.stop();const key=this.auto1=S.songKey,s0=S.start,len=S.len,job=this.job={};let got=[],env=null;this.w={};this.bg=bg;
-    this.msg='Song wird vorbereitet …';this.live='';this.p=0;this.mark(1);try{navigator.storage.persist().catch(()=>{})}catch(_){} // Modell und Projekt nicht wegwerfen, wenn der Platz knapp wird
+    this.msg='Song wird vorbereitet …';this.live='';this.p=0;this.mark(1);try{navigator.storage.persist().catch(()=>{})}catch(_){} // Modell nicht wegwerfen, wenn der Platz knapp wird
     if(!bg||tab==='text')panel();this.awake(true);
     // Zwischen zwei Schritten kurz warten, bis der Browser den Speicher des vorigen freigegeben hat
     const run=(data,give)=>{const old=this.w&&this.w.terminate&&this.w;if(old)old.terminate();this.w={};setTimeout(()=>{if(this.job!==job)return;const w=this.w=new Worker(URL.createObjectURL(new Blob([LYR_WORKER],{type:'text/javascript'})),{type:'module'});
@@ -446,7 +441,7 @@ $('help').onclick=()=>{
   P.stop();const ios=/iPhone|iPad/.test(navigator.userAgent)||(PHONE&&/Mac/.test(navigator.platform)),li=(...a)=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
   dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Liegt alles in Dropbox oder Google Drive? Dann füg einfach die Links ein.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
     h2('Als App'),para(ios?'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.':inst?'Dann liegt Promo-Studio wie eine normale App auf deinem Gerät.':'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'),
-    row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){try{localStorage.removeItem('promo-studio');await DB.clear()}catch(_){}removeEventListener('pagehide',flush);clearTimeout(saveT);location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
+    row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
   dlg.showModal();dlg.scrollTop=0;
 };
 addEventListener('keydown',e=>{
@@ -470,25 +465,13 @@ async function demo(){
 }
 async function boot(){
   busy=true;ui();histBtns();
-  let old=null;try{old=JSON.parse(localStorage.getItem('promo-studio')||'null')}catch(_){}
-  let ok=false;
-  if(old&&!old.demo){
-    try{
-      const f=await DB.get('song');
-      if(f){if(!START.on)say('Dein letztes Projekt wird geöffnet …');song=await decodeSong(f);A=await analyse(song);S={...S,...old,fx:{...S.fx,...old.fx},ov:{...old.ov}};S.style=styleOf(S.style).id;S.scenes.forEach(x=>{if(x.fx==='whip'){x.fx='none';x.tr='whipu'}if(!fxOf(x.fx))x.fx='none'});
-        if(!(old.trV>=2)){S.trV=2;S.trRate=1;S.trPool=(S.pool||[]).filter(x=>x.startsWith('t:')).map(x=>x.slice(2));S.pool=(S.pool||[]).filter(x=>!x.startsWith('t:'));S.scenes.forEach((x,i)=>{if((!x.tr||x.tr==='cut')&&(!x.lock||x.tr===undefined))x.tr=autoTr(S.scenes.slice(0,i),x)})}
-        regrid();
-        for(const c of S.clips){try{const b=await DB.get('clip:'+c.id);if(!b)throw 0;await loadClip(b,c.id)}catch(_){c.gone=true}}
-        const g=S.clips.filter(c=>c.gone).length;S.clips=S.clips.filter(c=>!c.gone);const alt=!(old.cutV>=3)&&!S.scenes.some(x=>x.lock)&&(flowing()||!(old.cutV>=2)&&(S.cut===2||S.cut==='mix'));if(!(old.cutV>=3)&&S.trLen===.3)S.trLen=.36;S.cutV=3;if(alt){past.push(JSON.stringify(S));if(!flowing())S.cut='flow'}cutScenes(alt);ok=true;
-        START.merk=g?`${g} Clips konnten nicht wieder geladen werden. Bitte neu hinzufügen.`:alt?'Dein Video ist mit dem neuen Schnitt neu geschnitten. „Rückgängig“ holt den alten zurück.':START.on?'':'Dein letztes Projekt ist wieder da.'}
-    }catch(e){console.error(e)}
-  }
-  if(!ok)await demo();
-  try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k.replace(/^(look|klein):/,'clip:')))DB.del(k)}catch(_){}
-  busy=false;ui();histBtns();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)START.merk=c}
+  // Jedes Öffnen ist ein neues Projekt. Was frühere Fassungen der Seite gespeichert haben, kommt weg. Nur das Sprachmodell der Texterkennung bleibt (promo-lyr)
+  try{localStorage.removeItem('promo-studio');indexedDB.deleteDatabase('promo-studio')}catch(_){}
+  await demo();
+  busy=false;ui();histBtns();drawTL();panel();P.t=Math.min(S.len-.1,1.2);P.show();{const c=LYR.crashed();if(c)START.merk=c}
   needStyle(S.style).then(()=>{P.show();warm()}).catch(()=>{});
 }
-opened=boot().catch(e=>{console.error(e);busy=false});opened.then(()=>{START.bereit();FILM.bauen()});$('logo').onclick=()=>START.zurueck();
+opened=boot().catch(e=>{console.error(e);busy=false});opened.then(()=>START.bereit());$('logo').onclick=()=>START.zurueck();
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   // Beim allerersten Öffnen einmal still neu laden, damit die Texterkennung alle Rechenkerne nutzen darf. Nur solange noch niemand etwas angefasst hat
   let hands=false;addEventListener('pointerdown',()=>hands=true,{once:true,capture:true});addEventListener('keydown',()=>hands=true,{once:true,capture:true});

@@ -168,7 +168,7 @@ const FILM={FPS:30,W:540,H:960,VOR:PHONE?14:32,
   baut:false,
   frei_(){return !P.on&&!busy&&!job&&!document.hidden},
   async pause(){while(!this.frei_())await new Promise(r=>setTimeout(r,250))},
-  // Im Hintergrund nachholen, was beim Laden noch keine kleine Fassung bekommen hat (alte Projekte, lange Clips)
+  // Im Hintergrund nachholen, was beim Laden noch keine kleine Fassung bekommen hat (lange Clips)
   async bauen(){
     if(this.baut||!this.ok||typeof VideoEncoder==='undefined')return;this.baut=true;const nein=new Set();
     try{
@@ -176,7 +176,7 @@ const FILM={FPS:30,W:540,H:960,VOR:PHONE?14:32,
         await this.pause();
         const ids=[...S.scenes.map(s=>s.clip),...S.clips.map(c=>c.id)],id=ids.find(k=>{const m=M.get(k);return m&&m.file&&!m.klein&&m.dur<=240&&m.film!==null&&!nein.has(k)});if(!id)break;
         const m=M.get(id);nein.add(id);
-        try{const r=await this.durch(m.file,null,true);if(r&&r.klein&&M.get(id)===m){DB.set('klein:'+id,r.klein).catch(()=>{});this.neu(m,r.klein);P.show()}}catch(e){console.warn('Kleine Fassung:',e&&e.message||e)}
+        try{const r=await this.durch(m.file,null,true);if(r&&r.klein&&M.get(id)===m){this.neu(m,r.klein);P.show()}}catch(e){console.warn('Kleine Fassung:',e&&e.message||e)}
       }
     }finally{this.baut=false}
   },
