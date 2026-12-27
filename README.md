@@ -7,7 +7,7 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 - Szenen einzeln tauschen, sperren oder dauerhaft ausschließen
 - Song und Clips auch über Freigabe-Links: Dateien von Dropbox sowie Dateien und Ordner von Google Drive kommen von allein, ganze Dropbox-Ordner in zwei Schritten (herunterladen, auswählen). Der Google-Schlüssel gilt nur für diese Webseite; wer das Studio woanders betreibt, fügt einen eigenen ins Link-Fenster ein. ZIP-Dateien packt das Studio selbst aus
 - Songtext automatisch erkennen, mit der Zeit jedes Wortes, oder selbst einfügen und mittippen. Erst wird die Stimme vom Beat getrennt, dann aufgeschrieben, alles auf dem eigenen Gerät. Die Modelle (zusammen 800 MB) kommen beim ersten Mal von huggingface.co und bleiben dann im Browser
-- 54 Schriftstile in neun Gruppen (Techno & Rave, Gothic, TikTok & Reels, Neon, Zeitschrift, Graffiti, Fett & 3D, Eis & Metall, Kaputt & Retro), jeder in jeder Farbe, 22 Auftritte
+- 57 Schriftstile in neun Gruppen (Techno & Rave, Gothic, TikTok & Reels, Neon, Zeitschrift, Graffiti, Fett & 3D, Eis & Metall, Kaputt & Retro), jeder in jeder Farbe, 22 Auftritte
 - Übergänge an jedem Clipwechsel, automatisch oder selbst ausgesucht; beide Clips laufen dabei weiter
 - 150 Bildeffekte, 66 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
 
