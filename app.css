@@ -194,6 +194,7 @@ header{padding:5px 10px 5px 12px;gap:0}#proj{display:none}.logo{font-size:23px}#
 .fonts.strip{grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:138px}.fonts.strip button{grid-template-rows:60px auto}.fonts.strip canvas{height:60px}
 .nav{flex-wrap:nowrap;margin:0 0 10px}.nav h2{flex:none;font-size:22px!important;min-width:1.6em}.nav h2 span{display:none}.nav .ic{order:0}.nav .ic+h2+.ic{order:1}.nav .seg{flex:1;margin:0 0 0 6px;order:2}
 }
+@media(min-width:821px){.chips.st{flex-wrap:wrap;overflow:visible}}
 @media(max-width:820px) and (max-height:620px){#rowT{display:none}#track{height:90px}}
 @media(max-height:480px) and (orientation:landscape){main{grid-template:minmax(0,1fr) auto/70px 150px minmax(0,1fr);grid-template-areas:"tabs view panel" "tl tl tl"}#rowT{display:none}#track{height:90px}#tabs{flex-direction:column;overflow-y:auto}.titel{font-size:calc((100vh - 140px)/2.1)}.sub{font-size:16px;margin:8px 0 10px}.sub,.vor{max-width:none}.knoepfe button{min-height:46px;padding:8px 22px;font-size:16px}#wave{height:30px}#rowS{top:34px;height:52px}#rowS button{height:52px}#big svg{width:44px;height:44px;padding:11px 8px 11px 12px}#demo{display:none}#panel{padding:12px 16px}#panel h2{font-size:24px;margin-bottom:8px}}
 @media(max-width:350px){.logo{font-size:18px}#export{padding:8px 11px;font-size:15px}}

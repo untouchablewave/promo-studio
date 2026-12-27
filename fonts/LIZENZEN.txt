@@ -90,6 +90,36 @@ Bowlby One (bowlby-one.woff2): SIL Open Font License 1.1
 Rubik Wet Paint (rubik-wet-paint.woff2): SIL Open Font License 1.1
   Copyright 2020 The Rubik Filtered Project Authors (https://github.com/NaN-xyz/Rubik-Filtered)
 
+UnifrakturCook (unifrakturcook.woff2): SIL Open Font License 1.1
+  Copyright (c) 2010 j. 'mach' wust (j.mach.wust@gmail.com) with Reserved Font Name UnifrakturCook. Copyright (c) 2009 Peter Wiegel (wiegel@peter-wiegel.de). This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+Pirata One (pirata-one.woff2): SIL Open Font License 1.1
+  Copyright (c) 2012, Rodrigo Fuenzalida (hello@rfuenzalida.com), Nicolas Massi (www.taip.com.ar / abc.taip.com.ar / nmassi@gmail.com), with Reserved Font Name 'Pirata'
+
+New Rocker (new-rocker.woff2): SIL Open Font License 1.1
+  Copyright (c) 2012, Pablo Impallari (www.impallari.com|impallari@gmail.com), Copyright (c) 2012, Brenda Gallo (gbrenda1987@gmail.com), Copyright (c) 2012, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com), with Reserved Font Name 'New Rocker'
+
+Michroma (michroma.woff2): SIL Open Font License 1.1
+  Copyright 2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)
+
+Special Gothic Expanded One (special-gothic-expanded-one.woff2): SIL Open Font License 1.1
+  Copyright 2022 The Special-Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic)
+
+Pixelify Sans (pixelify-sans.woff2): SIL Open Font License 1.1
+  Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+
+Dela Gothic One (dela-gothic-one.woff2): SIL Open Font License 1.1
+  Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+
+Kode Mono (kode-mono.woff2): SIL Open Font License 1.1
+  Copyright 2023 The Kode Mono Project Authors (https://github.com/isaozler/kode-mono)
+
+TikTok Sans (tiktok-sans.woff2): SIL Open Font License 1.1
+  Copyright 2024 TikTok Inc. (https://github.com/tiktok/TikTokSans)
+
+Instrument Serif (instrument-serif.woff2): SIL Open Font License 1.1
+  Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif) InstrumentSerif-Italic.ttf: Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+
 ======================================================================
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

@@ -13,7 +13,7 @@ function edit(fn,key){
 }
 function changed(){FILM.pruef=true;histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
 // Schriftbilder vorbereiten, damit beim Abspielen nichts stockt
-let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0,j=0;const go=()=>{if(P.on||busy)return;if(j<S.scenes.length){while(j<S.scenes.length&&!warmScene(stage,S.scenes[j++]));warmT=setTimeout(go,20);return}if(i>=L.length)return;const x=L[i++].x,ws=S.upper?wordsOf(x):x.split(/\s+/).filter(Boolean);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
+let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0,j=0;const go=()=>{if(P.on||busy)return;if(j<S.scenes.length){while(j<S.scenes.length&&!warmScene(stage,S.scenes[j++]));warmT=setTimeout(go,20);return}if(i>=L.length)return;const x=L[i++].x,ws=cased(S.style,S.upper,x);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
 function histBtns(){$('undo').disabled=!past.length;$('redo').disabled=!future.length}
 function travel(a,b){
   if(!a.length)return;const was=[S.bpm,S.phase].join();b.push(JSON.stringify(S));S=JSON.parse(a.pop());lastKey='';
@@ -186,7 +186,7 @@ const row=(...k)=>el('div',{className:'row'},...k);
 /* ---------- Unterreiter und lebende Kacheln ---------- */
 const SUB={szene:'bild',text:'zeilen',look:'auto'},CAT={fx:'move',tr:'cut'};
 const seg=(k,list)=>el('div',{className:'seg',role:'tablist'},...list.map(([v,n])=>btn(n,()=>{SUB[k]=v;const x=S.scenes[sel];if(k==='szene'&&x){const f=v==='fx'?fxOf(x.fx):v==='tr'?trOf(x.tr):null;if(f&&f.id!=='none'&&f.id!=='cut')CAT[v]=f.c}panel();$('panel').scrollTop=0},'',{role:'tab','aria-selected':String(SUB[k]===v)})));
-const chips=(k,list)=>{const d=el('div',{className:'chips'},...list.map(([v,n])=>btn(n,()=>{CAT[k]=v;panel()},'',{'aria-pressed':String(CAT[k]===v)})));requestAnimationFrame(()=>{const o=d.querySelector('[aria-pressed=true]');if(o)d.scrollLeft=o.offsetLeft-d.clientWidth/2+o.offsetWidth/2});return d};
+const chips=(k,list)=>{const d=el('div',{className:'chips '+k},...list.map(([v,n])=>btn(n,()=>{CAT[k]=v;panel()},'',{'aria-pressed':String(CAT[k]===v)})));requestAnimationFrame(()=>{const o=d.querySelector('[aria-pressed=true]');if(o)d.scrollLeft=o.offsetLeft-d.clientWidth/2+o.offsetWidth/2});return d};
 // Jede Kachel zeigt den Effekt am eigenen Clip. Gerechnet wird nur, was gerade zu sehen ist
 const PV={gl:undefined,seen:new Set(),q:[],raf:0,still:matchMedia('(prefers-reduced-motion:reduce)').matches,
   io:new IntersectionObserver(es=>{for(const e of es)e.isIntersecting?PV.seen.add(e.target):PV.seen.delete(e.target);PV.go()},{rootMargin:'60px'}),
@@ -274,11 +274,11 @@ const PANELS={
     if(SUB.text!=='zeilen')TAP.on=false;
     const now=()=>{const ts=S.start+P.t,L=ls.filter(l=>l.t!=null&&l.x.trim());return L.find(l=>ts>=l.t&&ts<l.e)||L.find(l=>l.t>=ts)||L[0]},look=()=>{const l=now();if(l&&!P.on&&!(S.start+P.t>=l.t&&S.start+P.t<l.e))P.seek(clamp(l.t-S.start+.6,0,S.len-.05))};
     if(SUB.text==='schrift'){
-      const l=now(),w=(l?l.x:'Dein Text').split(/\s+/).slice(0,2),t=(w.join(' ').length>13?w[0]:w.join(' ')).slice(0,14),txt=S.upper?t.toLocaleUpperCase('de'):t,cur=styleOf(S.style).id;look();CAT.st=CAT.st||styleOf(cur).c;
-      return [...out,chips('st',STYLECATS),el('div',{className:'fonts strip'},...STYLEGROUP[CAT.st].split(' ').map(styleOf).map(st=>FT.tile(st,txt,st.id===cur,()=>{edit(()=>{S.style=st.id;S.col=''});panel()}))),
+      const l=now(),w=(l?l.x:'Dein Text').split(/\s+/).slice(0,2),t=(w.join(' ').length>13?w[0]:w.join(' ')).slice(0,14),cs=styleOf(S.style),cur=cs.id,own=S.upper!==!cs.low,up=st=>own?S.upper:!st.low;look();CAT.st=CAT.st||styleOf(cur).c;
+      return [...out,chips('st',STYLECATS),el('div',{className:'fonts strip'},...STYLEGROUP[CAT.st].split(' ').map(styleOf).map(st=>FT.tile(st,cased(st.id,up(st),t).join(' '),st.id===cur,()=>{edit(()=>{S.style=st.id;S.col='';S.upper=up(st)});panel()}))),
         h3('Farbe'),swatches(S.col,true,(c,q)=>edit(()=>S.col=c,q&&'col'),'Schriftfarbe'),
         slider('Größe',70,280,5,S.size,v=>v+'',v=>S.size=v),slider('Höhe im Bild',15,85,1,S.y,v=>v<40?'oben':v<60?'Mitte':'unten',v=>S.y=v),slider('Buchstabenabstand',-.04,.3,.01,S.ls||0,v=>(v>0?'+':'')+Math.round(v*100),v=>S.ls=v),slider('Schräg',-15,15,1,S.rot||0,v=>v+'°',v=>S.rot=v),
-        picks([[true,'GROSS'],[false,'Wie getippt']],S.upper,v=>edit(()=>S.upper=v)),picks([[true,'Text an'],[false,'Text aus']],S.showText,v=>edit(()=>S.showText=v))];
+        picks([[true,cs.tc?'Wort Für Wort Groß':'GROSS'],[false,'Wie getippt']],S.upper,v=>edit(()=>S.upper=v)),picks([[true,'Text an'],[false,'Text aus']],S.showText,v=>edit(()=>S.showText=v))];
     }
     if(SUB.text==='bewegung'){
       const play=()=>{const l=now();if(l)P.loop(l.t-S.start-.15,Math.min(l.e-S.start,l.t-S.start+1.8),l.t-S.start+.7)};
