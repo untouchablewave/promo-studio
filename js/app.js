@@ -91,7 +91,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
 };
 function getMix(){const k=[S.songKey,S.start,S.len,S.gain,S.fade].join();if(k!==mixKey){mix=mixdown(song,S.start,S.len,S.gain,S.fade);mixKey=k}return mix}
 const IC={play:'<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>',stop:'<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>'};
-function ui(){document.body.classList.toggle('playing',P.on);$('play').innerHTML=P.on?IC.stop:IC.play;for(const b of[$('play'),$('big')])b.setAttribute('aria-label',P.on?'Pause':'Abspielen');$('demo').hidden=!S.demo;$('proj').textContent=S.demo?'':S.name}
+function ui(){document.body.classList.toggle('playing',P.on);$('play').innerHTML=P.on?IC.stop:IC.play;for(const b of[$('play'),$('big')])b.setAttribute('aria-label',P.on?'Pause':'Abspielen');$('demo').hidden=!S.demo;$('proj').textContent=S.demo?'':S.name;RAHMEN.zeig()}
 $('full').onclick=()=>{document.body.classList.toggle('full')};
 const toggle=()=>P.on?(P.stop(),P.show()):P.play();
 $('play').onclick=$('big').onclick=toggle;
@@ -439,7 +439,7 @@ async function make(size){
 let inst=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e});
 $('help').onclick=()=>{
   P.stop();const ios=/iPhone|iPad/.test(navigator.userAgent)||(PHONE&&/Mac/.test(navigator.platform)),li=(...a)=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
-  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Liegt alles in Dropbox oder Google Drive? Dann füg einfach die Links ein.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','„Video machen“ und sichern.'),
+  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Liegt alles in Dropbox oder Google Drive? Dann füg einfach die Links ein.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','Der Rahmen in der Vorschau zeigt, wo TikTok und Reels ihre Knöpfe drüberlegen. Er kommt nicht ins Video, der Knopf „Rahmen“ wechselt ihn.','„Video machen“ und sichern.'),
     h2('Als App'),para(ios?'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.':inst?'Dann liegt Promo-Studio wie eine normale App auf deinem Gerät.':'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'),
     row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
   dlg.showModal();dlg.scrollTop=0;
