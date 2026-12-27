@@ -11,7 +11,7 @@ function edit(fn,key){
   if(!key||key!==lastKey||now-lastT>1200){past.push(JSON.stringify(S));if(past.length>80)past.shift()}
   lastKey=key||'';lastT=now;future=[];fn();changed();
 }
-function changed(){save();histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
+function changed(){FILM.pruef=true;save();histBtns();drawTL();if(!P.on)P.show();needStyle(S.style).then(()=>{if(!P.on)P.show();warm()}).catch(()=>say('Die Schrift konnte nicht geladen werden. Prüfe deine Internetverbindung.'))}
 // Schriftbilder vorbereiten, damit beim Abspielen nichts stockt
 let warmT;function warm(){clearTimeout(warmT);const L=S.lines.filter(l=>l.t!=null&&l.x.trim()),one=!!styleOf(S.style).one;let i=0,j=0;const go=()=>{if(P.on||busy)return;if(j<S.scenes.length){while(j<S.scenes.length&&!warmScene(stage,S.scenes[j++]));warmT=setTimeout(go,20);return}if(i>=L.length)return;const x=L[i++].x,ws=S.upper?wordsOf(x):x.split(/\s+/).filter(Boolean);if(S.mode==='wort')ws.forEach(w=>sprite([w],textCfg(S,1.25),one?0:-1,stage.k));else sprite(ws,textCfg(S),-1,stage.k);warmT=setTimeout(go,30)};warmT=setTimeout(go,250)}
 function histBtns(){$('undo').disabled=!past.length;$('redo').disabled=!future.length}
@@ -34,7 +34,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
   inTr(i){const s=S.scenes[i];return this.on&&i>0&&trX(S,s,this.t,S.scenes[i-1])!==null},
   key(s){let i=S.scenes.indexOf(s);while(i>0&&isTake(S.scenes[i],S.scenes[i-1]))i--;s=S.scenes[i]||s;return s.clip+'|'+s.at.toFixed(3)+'|'+s.a.toFixed(3)}, // läuft die Aufnahme weiter, bleibt es dasselbe Video
   get(i){
-    const s=S.scenes[i],m=s&&M.get(s.clip);if(!m||m.demo!=null)return null;
+    const s=S.scenes[i],m=s&&M.get(s.clip);if(!m||m.demo!=null||FILM.kann(m))return null;
     const k=this.key(s);let x=this.pool.find(p=>p.k===k);if(x)return x;
     const cur=sceneAt(this.t,this.on),near=[this.inTr(cur)?cur-1:cur,cur,cur+1,this.inTr(cur)&&PHONE?cur:cur+2].map(j=>S.scenes[j]).filter(Boolean).map(s=>this.key(s));
     if(this.pool.length<(PHONE?3:4)){x={v:mkVideo()};x.v.addEventListener('seeked',()=>{if(!P.on)P.paint()});x.v.addEventListener('loadeddata',()=>{if(!P.on)P.paint()});this.pool.push(x)}
@@ -45,10 +45,12 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
   aim(x,t){if(Math.abs((x.want??-1)-t)<.01)return;x.want=t;try{x.v.currentTime=t}catch(_){}},
   paint(){
     if(!A||!S.scenes.length)return;
-    const t=this.t,i=sceneAt(t,this.on),s=S.scenes[i],m=M.get(s.clip),q=this.inTr(i)&&this.gap<45&&outRuns(S.scenes[i-1])?S.scenes[i-1]:null,mq=q&&M.get(q.clip);let img=null,out=null,y=null;
+    const t=this.t,i=sceneAt(t,this.on),s=S.scenes[i],m=M.get(s.clip),q=this.inTr(i)&&outRuns(S.scenes[i-1])?S.scenes[i-1]:null,mq=q&&M.get(q.clip),F=FILM.ok&&!S.demo?FILM.schau(t,i,this.on):null;let img=null,out=null,y=null;
     if(mq&&mq.demo!=null){demoDraw(mq.demo,demoCv2.getContext('2d'),oldT(q,t,mq.dur),270,480);out={sc:q,img:{src:demoCv2,w:270,h:480}}}
-    else if(mq){y=this.pool.find(p=>p.k===this.key(q));const v=y&&y.v;if(v&&v.readyState>=2&&v.videoWidth&&!v.seeking){if(v.paused&&oldT(q,t,mq.dur)<mq.dur-.1)v.play().catch(()=>{});out={sc:q,img:{src:v,w:v.videoWidth,h:v.videoHeight}}}}
+    else if(mq&&FILM.kann(mq)){if(F.out)out={sc:q,img:F.out}}
+    else if(mq&&this.gap<45){y=this.pool.find(p=>p.k===this.key(q));const v=y&&y.v;if(v&&v.readyState>=2&&v.videoWidth&&!v.seeking){if(v.paused&&oldT(q,t,mq.dur)<mq.dur-.1)v.play().catch(()=>{});out={sc:q,img:{src:v,w:v.videoWidth,h:v.videoHeight}}}}
     if(m&&m.demo!=null){demoDraw(m.demo,demoCv.getContext('2d'),clipT(s,t,m.dur),270,480);img={src:demoCv,w:270,h:480}}
+    else if(m&&FILM.kann(m))img=F.img;
     else if(m){
       const x=this.get(i),v=x.v,ex=clipT(s,t,m.dur);
       if(this.on){const df=ex-v.currentTime,rt=clamp(clipRate(s,t)+(v.seeking||Math.abs(df)<.03?0:clamp(df*3.5,-.6,1)),.25,4);if(Math.abs(v.playbackRate-rt)>.07)try{v.playbackRate=rt}catch(_){}} // sanft nachführen statt springen
@@ -78,6 +80,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
     const r=AC.state!=='running'?AC.resume():0;getMix();await r;
     if(this.on)return;
     if(this.t>S.len-.1)this.t=0;
+    const nr=this.nr=(this.nr||0)+1;await FILM.bereit(this.t);if(this.on||nr!==this.nr||busy)return;
     const w0=performance.now();for(let i=sceneAt(this.t),k=0;k<4&&performance.now()-w0<700;k++)warmScene(stage,S.scenes[i+k]);
     this.node=AC.createBufferSource();this.node.buffer=mix;this.node.connect(AC.destination);
     const at=AC.currentTime+.04;this.node.start(at,this.t);this.t0=at-this.t;this.on=true;this.last=0;ui();this.tick();
@@ -86,7 +89,7 @@ const P={on:false,t:0,node:null,pool:[],raf:0,end:null,gap:16,
   still(){if(this.on||!A||!S.scenes.length)return;this.mute=true;this.t0=performance.now()/1000-this.t;this.on=true;this.last=0;ui();this.tick()},
   // kurz eine Stelle vorspielen und dorthin zurückkehren
   async loop(a,b,back,n){this.stop();a=clamp(a,0,S.len-.1);b=Math.min(b,S.len-.03);this.t=a;await this.play();this.end=[clamp(back,0,S.len-.02),b,n||Math.min(5,Math.ceil(1.7/Math.max(.2,b-a))),a]},
-  stop(){this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}this.mute=false;if(this.on){this.on=false;LICHT.kick(null);this.pool.forEach(p=>{p.v.pause();p.want=-1});ui();warm()}},
+  stop(){this.nr=(this.nr||0)+1;this.end=null;cancelAnimationFrame(this.raf);if(this.node){try{this.node.stop()}catch(_){}this.node=null}this.mute=false;if(this.on){this.on=false;LICHT.kick(null);this.pool.forEach(p=>{p.v.pause();p.want=-1});ui();warm()}},
   seek(t){const on=this.on;this.stop();this.t=clamp(t,0,S.len-.02);on?this.play():this.show()},
   drop(){this.pool.forEach(p=>{p.v.removeAttribute('src');p.v.load();p.v.remove()});this.pool=[]}
 };
@@ -157,11 +160,11 @@ async function addClips(fs){
   const vor=!was&&S.scenes.some(s=>s.clip)?JSON.stringify(S):'';past=[];future=[];
   for(const f of fs){
     say(`Clip ${++n} von ${fs.length} wird geladen …`);const id=uid();
-    try{const m=await loadClip(f,id);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++;await keep('clip:'+id,f)}catch(e){console.error(f.name,e);bad.push(f.name)}
+    try{const m=await loadClip(f,id,true);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++;await keep('clip:'+id,f)}catch(e){console.error(f.name,e);bad.push(f.name)}
   }
   busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(true);if(vor)past.push(vor)}
   say(bad.length?`${bad.length===1?bad[0]+' kann':bad.length+' Clips können'} hier nicht gelesen werden. Speichere sie als MP4 (H.264).`:ok+(ok===1?' Clip':' Clips')+' geladen und im Takt geschnitten.');
-  ui();changed();panel();if(bg)LYR.auto1='';if(ok||bg)LYR.auto();
+  ui();changed();panel();FILM.bauen();if(bg)LYR.auto1='';if(ok||bg)LYR.auto();
 }
 $('fSong').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addSong(f)};
 $('fClip').onchange=$('fZip').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(f.length){await shut();take(f)}};
@@ -358,7 +361,9 @@ function drawOver(cv){
 
 /* ---------- Liedtext erkennen ---------- */
 const LOWMEM='Die Texterkennung braucht mehr Speicher, als dieses Gerät frei hat. Schließ andere Tabs und Apps, mach sie am Computer oder füge den Text ein.';
-const LYR={w:null,msg:'',live:'',p:0,
+const LYR={w:null,msg:'',live:'',p:0,einer:false,
+  // Wie viele Rechenkerne? Läuft die Erkennung nebenbei, bleibt die Hälfte für die Vorschau frei
+  kerne(){const n=navigator.hardwareConcurrency||2;return this.einer?1:this.bg?clamp(n>>1,1,3):clamp(n-1,1,6)},
   // Merker: Ist die Seite beim letzten Mal mitten in der Erkennung abgestürzt?
   mark(v){try{v?localStorage.setItem('promo-lyrrun','1'):localStorage.removeItem('promo-lyrrun')}catch(_){}},
   crashed(){let v=null;try{v=localStorage.getItem('promo-lyrrun')}catch(_){}this.mark();if(v)this.own(false);return v?LOWMEM:''},
@@ -383,12 +388,13 @@ const LYR={w:null,msg:'',live:'',p:0,
     if(!bg||tab==='text')panel();this.awake(true);
     // Zwischen zwei Schritten kurz warten, bis der Browser den Speicher des vorigen freigegeben hat
     const run=(data,give)=>{const old=this.w&&this.w.terminate&&this.w;if(old)old.terminate();this.w={};setTimeout(()=>{if(this.job!==job)return;const w=this.w=new Worker(URL.createObjectURL(new Blob([LYR_WORKER],{type:'text/javascript'})),{type:'module'});
-      w.onerror=()=>this.w===w&&this.stop('Die Erkennung konnte nicht starten. Prüfe deine Internetverbindung.');w.onmessage=({data:d})=>this.w===w&&on(d);w.postMessage({...data,voice:LYRM.voice,model:LYRM.model,enc:LYRM.enc,language:S.lang||'german'},give)},old?700:0)};
+      w.onerror=e=>{if(this.w!==w)return;console.error(e.message||e);this.stop('Die Erkennung konnte in diesem Browser nicht starten. Lade die Seite neu und probier es nochmal, sonst nimm Chrome.')};w.onmessage=({data:d})=>this.w===w&&on(d);w.postMessage({...data,kerne:this.kerne(),voice:LYRM.voice,model:LYRM.model,enc:LYRM.enc,language:S.lang||'german'},give)},old?700:0)};
     const step=['Schritt 1 von 3: Stimme vom Beat trennen …','Schritt 2 von 3: Zuhören …','Schritt 3 von 3: Text aufschreiben …'],all=LYRM.mb.reduce((a,b)=>a+b,0),grid=beat()*(32*beat()>16?16:32);
     const on=d=>{
       if(d.voice){env=d.env;return run({pcm:d.voice,grid},[d.voice.buffer])}
       if(d.heard)return run({heard:d.heard},d.heard.filter(x=>x.h).map(x=>x.h.buffer));
-      if(d.err){console.error(d.err);if(d.net)return this.stop('Das Sprachmodell konnte gerade nicht geladen werden. Prüfe dein Internet und probier es in ein paar Minuten nochmal.');if(/memory|alloc|buffer|^\d+$|undefined/i.test(d.err))return this.stop(LOWMEM);return this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
+      if(d.err){console.error(d.err);if(!d.net&&!this.einer&&self.crossOriginIsolated&&this.kerne()>1){this.einer=true;this.stop();this.go(bg);return} // manche Browser kommen nur mit einem Kern klar
+        if(d.net)return this.stop(navigator.onLine?`Das Sprachmodell ließ sich nicht laden, obwohl du online bist (${d.err.slice(0,60)}). Probier es nochmal, ein Werbeblocker kann auch schuld sein.`:'Du bist gerade offline. Die Texterkennung muss beim ersten Mal etwas herunterladen.');if(/memory|alloc|buffer|^\d+$|undefined/i.test(d.err))return this.stop(LOWMEM);return this.stop('Die Erkennung hat nicht geklappt. Füge den Text selbst ein.')}
       if(d.load!=null){const m=Math.min(d.load/1048576,LYRM.mb[d.part])+LYRM.mb.slice(0,d.part).reduce((a,b)=>a+b,0);this.tell(`Sprachmodell wird geladen: ${Math.round(m)} von ${all} MB`,m/all)}
       if(d.split!=null)this.tell(step[0],d.split*.55);
       if(d.hear!=null)this.tell(step[1],.55+d.hear*.17);
@@ -478,11 +484,11 @@ async function boot(){
     }catch(e){console.error(e)}
   }
   if(!ok)await demo();
-  try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k.replace(/^look:/,'clip:')))DB.del(k)}catch(_){}
+  try{const used=new Set(S.clips.map(c=>'clip:'+c.id));for(const k of await DB.run('readonly',s=>s.getAllKeys()))if(k!=='song'&&!used.has(k.replace(/^(look|klein):/,'clip:')))DB.del(k)}catch(_){}
   busy=false;ui();histBtns();drawTL();panel();P.t=Math.min(S.len-.1,(S.demo?1.2:0));P.show();{const c=LYR.crashed();if(c)START.merk=c}
   needStyle(S.style).then(()=>{P.show();warm()}).catch(()=>{});
 }
-opened=boot().catch(e=>{console.error(e);busy=false});opened.then(()=>START.bereit());$('logo').onclick=()=>START.zurueck();
+opened=boot().catch(e=>{console.error(e);busy=false});opened.then(()=>{START.bereit();FILM.bauen()});$('logo').onclick=()=>START.zurueck();
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   // Beim allerersten Öffnen einmal still neu laden, damit die Texterkennung alle Rechenkerne nutzen darf. Nur solange noch niemand etwas angefasst hat
   let hands=false;addEventListener('pointerdown',()=>hands=true,{once:true,capture:true});addEventListener('keydown',()=>hands=true,{once:true,capture:true});

@@ -150,23 +150,31 @@ function cover(c,img,iw,ih,W,H,z=1,dx=0,dy=0){
   const s=Math.max(W/iw,H/ih)*z,w=iw*s,h=ih*s;
   c.drawImage(img,(W-w)/2+dx,(H-h)/2+dy,w,h);
 }
-async function loadClip(file,id){
-  const url=URL.createObjectURL(file),v=mkVideo(url);
+async function loadClip(file,id,neu){
+  const url=URL.createObjectURL(file);let v=null,q=null;
   try{
-    v.load();
-    if(v.readyState<1)await once(v,'loadedmetadata',15000);
-    if(!v.videoWidth)throw new Error('format');
-    let dur=v.duration;
-    if(!isFinite(dur)){v.currentTime=1e7;await once(v,'seeked');dur=v.duration}
-    const n=clamp(Math.round(dur/1.5),4,PHONE?8:12),snap=t=>{const c=newCanvas(TW,TH);cover(c.getContext('2d'),v,v.videoWidth,v.videoHeight,TW,TH);return {t,cv:c}};let th=[];
-    let look=await DB.get('look:'+id).catch(()=>null);if(look&&!(look.length&&'vx' in look[look.length-1]))look=null; // ältere Fassung ohne Schwenk
-    if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}
-    if(!th.length)for(let i=0;i<n;i++){const t=dur*(i+.5)/n;await seekTo(v,t);th.push(snap(t))}
+    let look=await DB.get('look:'+id).catch(()=>null),klein=await DB.get('klein:'+id).catch(()=>null),th=[],dur=0;if(look&&!(look.length&&'vx' in look[look.length-1]))look=null; // ältere Fassung ohne Schwenk
+    const zahl=()=>clamp(Math.round(dur/1.5),4,PHONE?8:12),leer=(c=newCanvas(TW,TH))=>[c,c.getContext('2d')];
+    // Direkt über den Decoder: schneller als ein Videofenster, und die kleine Fassung für die Vorschau entsteht gleich mit
+    q=await FILM.quelle({file:klein||file});
+    if(q)try{
+      dur=await q.tr.computeDuration()-q.t0;if(!(dur>.1))throw new Error('Länge');const n=zahl();
+      if(!klein&&neu&&dur<=60){const w=await FILM.durch(file,{dur,n});if(w){klein=w.klein;if(klein)DB.set('klein:'+id,klein).catch(()=>{});if(w.look){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}}
+      if(!th.length)for await(const x of q.sink.samplesAtTimestamps(Array.from({length:n},(_,i)=>q.t0+dur*(i+.5)/n)))if(x){const [c,g]=leer(),w=x.displayWidth,h=x.displayHeight,z=Math.max(TW/w,TH/h);x.draw(g,(TW-w*z)/2,(TH-h*z)/2,w*z,h*z);th.push({t:dur*(th.length+.5)/n,cv:c});x.close()}
+    }catch(e){console.warn('Clip über Videofenster:',e&&e.message||e);dur=0;th=[]}
+    if(!dur){
+      v=mkVideo(url);v.load();
+      if(v.readyState<1)await once(v,'loadedmetadata',15000);
+      if(!v.videoWidth)throw new Error('format');
+      dur=v.duration;if(!isFinite(dur)){v.currentTime=1e7;await once(v,'seeked');dur=v.duration}
+    }
+    const n=zahl();if(!look){const w=await watch(url,dur,n);if(w){look=w.look;th=w.th;DB.set('look:'+id,look).catch(()=>{})}}
+    if(!th.length)for(let i=0;i<n;i++){const t=dur*(i+.5)/n,[c,g]=leer();await seekTo(v,t);cover(g,v,v.videoWidth,v.videoHeight,TW,TH);th.push({t,cv:c})}
     rate(th);
-    const m={url,file,dur,thumbs:th,look};M.set(id,m);
+    const m={url,file,dur,thumbs:th,look,klein};M.set(id,m);
     return m;
   }catch(e){URL.revokeObjectURL(url);throw e}
-  finally{v.removeAttribute('src');v.load();v.remove()}
+  finally{if(v){v.removeAttribute('src');v.load();v.remove()}if(q)try{q.input.dispose()}catch(_){}}
 }
 // Bewertet Stellen: Licht und Kontrast zählen, schwarze, neblige oder ausgebrannte Bilder nicht
 function rate(th){for(const x of th)x.score=gradeOf(x.cv.getContext('2d').getImageData(0,0,TW,TH).data,x)}

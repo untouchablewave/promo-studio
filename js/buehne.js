@@ -9,8 +9,16 @@ const LICHT={n:0,amb:null,ph:-1,led:-1,
     if(START.on&&!START.da){if(!img)return;START.da=true}
     const src=$('cv');if(!this.amb)this.amb=[$('amb'),$('ibg')].map(c=>c.getContext('2d',{alpha:false}));
     if(START.on){START.c.drawImage(src,0,0,START.cv.width,START.cv.height)}
-    if(this.n++%(on?3:1)===0){const [a,b]=this.amb,c=START.on?b:a;c.imageSmoothingQuality='medium';c.globalAlpha=on?.45:1;c.drawImage(src,0,0,c.canvas.width,c.canvas.height)}
+    if(this.n++%(on?6:1)===0)this.weich(src,this.amb[START.on?1:0],on?.6:1);
     this.kick(on?t:null);
+  },
+  /* Weichgezeichnet wird das Bild durch mehrfaches Verkleinern und Vergrößern auf winzigen Flächen.
+     Ein Weichzeichner im Stylesheet über den ganzen Bildschirm bremst auf Laptops das Abspielen */
+  weich(src,c,a){
+    const T=this.tief||(this.tief=[[72,128],[27,48],[9,16],[18,32],[36,64]].map(([w,h])=>{const g=newCanvas(w,h).getContext('2d',{alpha:false});g.imageSmoothingQuality='high';return g}));
+    let q=src;for(const [i,g] of T.entries()){const {width:w,height:h}=g.canvas;g.globalCompositeOperation='source-over';g.globalAlpha=i===2?a:1;g.drawImage(q,0,0,w,h);if(i>2)for(const [x,y] of [[-.5,0],[.5,0],[0,-.5],[0,.5]]){g.globalAlpha=.3;g.drawImage(q,x*w/9,y*h/16,w,h)}q=g.canvas}
+    c.imageSmoothingQuality='high';c.globalAlpha=1;c.globalCompositeOperation='source-over';c.drawImage(q,0,0,c.canvas.width,c.canvas.height);
+    c.globalCompositeOperation='overlay';c.globalAlpha=.35;c.drawImage(q,0,0,c.canvas.width,c.canvas.height); // etwas satter
   },
   kick(t){
     let p=0,led=-1;if(t!=null&&A){const b=(t+S.start-S.phase)/beat(),i=Math.floor(b+.001);p=A.kick[i]&&!RUHIG.matches?(A.pw?.45+.55*(A.pw[i]||0):1)*Math.exp(-Math.max(0,b-i)*4.5):0;led=(((i-(A.bar||0))%4)+4)%4}

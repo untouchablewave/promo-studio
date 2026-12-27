@@ -9,7 +9,7 @@ function lev(a,b){
    Ohne die Trennung versteht die Erkennung bei Techno fast jedes zweite Wort falsch, kleinere Sprachmodelle auch mit ihr.
    Der Hör-Teil kommt aus einer zweiten Quelle, weil der aus der ersten mehrere GB Speicher für Zwischendaten braucht */
 const LYRM={voice:'https://huggingface.co/Politrees/UVR_resources/resolve/929e057b81aa49bc2e6490bef8671f47b2c120f6/models/MDXNet/Kim_Vocal_2.onnx',model:'Xenova/whisper-medium',enc:'onnx-community/whisper-medium-ONNX',mb:[64,299,441]};
-const lyrCached=async()=>{try{const k=(await(await caches.open('promo-lyr')).keys()).map(r=>r.url);return [LYRM.voice,LYRM.enc+'/resolve/main/onnx/encoder',LYRM.model+'/resolve/main/onnx/decoder'].every(x=>k.some(u=>u.includes(x)))}catch(_){return false}};
+const lyrCached=async()=>{try{const k=(await(await caches.open('promo-lyr')).keys()).map(r=>r.url);return [LYRM.voice,LYRM.enc+'/resolve/main/onnx/encoder',LYRM.model+'/resolve/main/onnx/decoder'].every(x=>k.some(u=>u.includes(x)&&/(\.onnx|\?fertig)$/.test(u)))}catch(_){return false}};
 /* Abtastrate ändern, mit sauberem Tiefpass. Der Browser selbst macht das so grob, dass die Erkennung Wörter verwechselt */
 function resample(x,from,to,start=0,len=1e9){
   const R=from/to,a=Math.round(start*from),n=Math.max(0,Math.floor(Math.min(len*to,(x.length-a)/R))),d=new Float32Array(n);
@@ -47,10 +47,10 @@ async function voiceOf(L,R,net,tell){
   return out;
 }
 const LYR_WORKER=`
-import {WhisperForConditionalGeneration,PreTrainedModel,Tensor,AutoTokenizer,AutoProcessor,env,LogitsProcessor,LogitsProcessorList} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
-env.allowLocalModels=false;env.useBrowserCache=false;
-// Einen Kern für die Oberfläche frei lassen. Mehrere Kerne gibt es nur, wenn der Browser es erlaubt (siehe sw.js)
-env.backends.onnx.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(6,(navigator.hardwareConcurrency||2)-1)):1;
+const warte=ms=>new Promise(k=>setTimeout(k,ms));
+/* Das Programmpaket erst zur Laufzeit holen: Ein fester import am Anfang schlägt in Safari immer fehl,
+   sobald die Seite mehrere Rechenkerne nutzen darf (siehe sw.js), und zwar ohne brauchbare Fehlermeldung */
+const holen=async()=>{for(let i=0;;i++)try{return await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js'+(i?'?v='+i:''))}catch(e){if(i>=3)throw Error('Programm laden: '+(e&&e.message||e));await warte([1000,4000,10000][i])}};
 /* Eine ONNX-Datei ist ein Bündel aus Bauplan und Zahlen. Am Stück geladen liegt sie vierfach im Speicher.
    Hier bleibt nur der Bauplan übrig, die Zahlen werden als Verweis (Stelle, Länge) in die Originaldatei angehängt */
 function slim(d,name){
@@ -74,29 +74,60 @@ function slim(d,name){
   });
   const r=new Uint8Array(len(model));let o=0;for(const x of model){r.set(x,o);o+=x.length}return r;
 }
-// Schreibt mit, wie sicher sich das Modell bei jedem Wortstück ist
-class Sure extends LogitsProcessor{constructor(n){super();this.n=n;this.p=[]}_call(ids,l){const d=l[0].data;let m=-1e9,s=0;for(let i=0;i<this.n;i++)if(d[i]>m)m=d[i];for(let i=0;i<this.n;i++)s+=Math.exp(d[i]-m);this.p.push(1/s);return l}}
 ${resample}
 ${voiceOf}
-onmessage=async({data:{song,pcm,grid,voice,model,enc,language,heard}})=>{
+onmessage=async({data:{song,pcm,grid,voice,model,enc,language,heard,kerne}})=>{
   try{
+    const {WhisperForConditionalGeneration,PreTrainedModel,Tensor,AutoTokenizer,AutoProcessor,env,LogitsProcessor,LogitsProcessorList}=await holen();
+    env.allowLocalModels=false;env.useBrowserCache=false;
+    // Mehrere Kerne gibt es nur, wenn der Browser es erlaubt (siehe sw.js)
+    env.backends.onnx.wasm.numThreads=self.crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'?kerne||1:1;
+    // Schreibt mit, wie sicher sich das Modell bei jedem Wortstück ist
+    class Sure extends LogitsProcessor{constructor(n){super();this.n=n;this.p=[]}_call(ids,l){const d=l[0].data;let m=-1e9,s=0;for(let i=0;i<this.n;i++)if(d[i]>m)m=d[i];for(let i=0;i<this.n;i++)s+=Math.exp(d[i]-m);this.p.push(1/s);return l}}
     const box=await caches.open('promo-lyr').catch(()=>null),get=self.fetch.bind(self),ext=[],hub='https://huggingface.co/';
-    const load=async u=>{for(let i=0;;i++){let r=null,er;try{r=await get(u)}catch(x){er=x}
-      if(r&&r.status!==429&&r.status<500)return r;if(i>=3){if(r)return r;throw er}await new Promise(k=>setTimeout(k,[2000,6000,15000][i]))}};
-    // Dateien liegen im Browser-Speicher. Beim ersten Mal direkt dorthin schreiben, ohne sie doppelt im Arbeitsspeicher zu halten
-    const file=async(u,big,k=0)=>{
-      if(box){const h=await box.match(u);if(h)return h}
-      const go=async()=>{const r=await load(u);if(!r.ok||!big||!r.body)return r;let n=0,q=0;
-        return new Response(r.body.pipeThrough(new TransformStream({transform(c,t){n+=c.length;if(n-q>2e6){q=n;postMessage({load:n,part:k})}t.enqueue(c)}})),{headers:{'content-type':'application/octet-stream'}})};
-      const r=await go();if(!box||!r.ok)return r;
-      try{await box.put(u,r);const h=await box.match(u);if(h)return h}catch(_){}
-      return go();
+    const load=async(u,o)=>{for(let i=0;;i++){let r=null,er;try{r=await get(u,o)}catch(x){er=x}
+      if(r&&r.status!==429&&r.status<500)return r;if(i>=5){if(r)return r;throw er}await warte([1500,4000,9000,15000,25000][i])}};
+    // Liest eine große Datei Stück für Stück. Reißt die Verbindung ab, geht es an derselben Stelle weiter
+    const lies=async(u,k,n,cb)=>{
+      let all=0,z=n,tries=0;
+      for(;;){
+        const r=await load(u,n?{headers:{Range:'bytes='+n+'-'}}:undefined);
+        if(n&&r.status===416)return n;if(n?r.status!==206:!r.ok)throw Error('Laden: '+r.status);
+        const len=+r.headers.get('content-length');if(!all&&len)all=n+len;
+        try{
+          const q=r.body.getReader();
+          for(;;){const x=await q.read();if(x.done)break;try{await cb(x.value,all)}catch(e){q.cancel().catch(()=>{});throw Object.assign(Error('Ablage: '+(e&&e.message||e)),{halt:true})}n+=x.value.length;tries=0;if(n-z>2e6){z=n;postMessage({load:n,part:k})}}
+          if(!all||n>=all)return n;throw Error('Laden: abgebrochen');
+        }catch(e){if(e.halt||++tries>6)throw e;await warte(1500*tries)}
+      }
     };
+    /* Große Dateien liegen in Stücken zu 32 MB im Browser-Speicher. So braucht das Laden kaum Arbeitsspeicher,
+       und nach einem Abbruch oder Neuladen der Seite bleibt alles erhalten, was schon da ist */
+    const TEIL=33554432,ablage=async(u,k)=>{
+      if(!box)return false;if(await box.match(u)||await box.match(u+'?fertig'))return true;
+      let i=0,f=0;while(await box.match(u+'?'+i))i++;let buf=new Uint8Array(TEIL);
+      const weg=b=>box.put(u+'?'+i,new Response(b,{headers:{'content-type':'application/octet-stream'}}));
+      try{
+        await lies(u,k,i*TEIL,async c=>{while(c.length){const m=Math.min(c.length,TEIL-f);buf.set(c.subarray(0,m),f);f+=m;c=c.subarray(m);if(f===TEIL){await weg(buf);i++;f=0}}});
+        if(f){await weg(buf.slice(0,f));i++}
+        await box.put(u+'?fertig',new Response(JSON.stringify(i)));return true;
+      }catch(e){if(!e.halt&&/laden|fetch|network|load/i.test(e.message))throw e;for(;i>=0;i--)await box.delete(u+'?'+i).catch(()=>{});return false} // kein Platz: dann ohne Ablage
+    };
+    const gross=async(u,k)=>{
+      if(await ablage(u,k)){
+        const h=await box.match(u);if(h)return new Uint8Array(await h.arrayBuffer());
+        const n=await(await box.match(u+'?fertig')).json(),T=[];let z=0,o=0;for(let i=0;i<n;i++){const b=await(await box.match(u+'?'+i)).blob();T.push(b);z+=b.size}
+        const d=new Uint8Array(z);for(const b of T){d.set(new Uint8Array(await b.arrayBuffer()),o);o+=b.size}return d;
+      }
+      let d=null,n=0;await lies(u,k,0,(c,all)=>{if(!d||n+c.length>d.length){const e=new Uint8Array(Math.max(all||0,d?d.length*1.5|0:6e7,n+c.length));if(d)e.set(d.subarray(0,n));d=e}d.set(c,n);n+=c.length});
+      return d.length===n?d:d.slice(0,n);
+    };
+    const klein=async u=>{if(box){const h=await box.match(u);if(h)return h}const r=await load(u);if(!box||!r.ok)return r;try{await box.put(u,r.clone())}catch(_){}return r};
     self.fetch=async(u,o)=>{
       if(typeof u!=='string'||!u.includes(model))return get(u,o);
-      const big=u.endsWith('.onnx');if(!big)return file(u);
-      const r=await file(u.endsWith('/voice.onnx')?voice:u.replace(model+'/resolve/main/onnx/encoder',enc+'/resolve/main/onnx/encoder'),true,heard?2:song?0:1);if(!r.ok)return r;
-      const d=new Uint8Array(await r.arrayBuffer());ext.push({path:'w',data:d});return new Response(slim(d,'w'));
+      if(!u.endsWith('.onnx'))return klein(u);
+      const d=await gross(u.endsWith('/voice.onnx')?voice:u.replace(model+'/resolve/main/onnx/encoder',enc+'/resolve/main/onnx/encoder'),heard?2:song?0:1);
+      ext.push({path:'w',data:d});return new Response(slim(d,'w'));
     };
     const json=async n=>{const r=await self.fetch(hub+model+'/resolve/main/'+n);if(!r.ok)throw Error('Laden: '+r.status);return r.json()};
     const part=async(name,dtype='q8')=>{const m=await PreTrainedModel.from_pretrained(model,{model_file_name:name,dtype,device:'wasm',session_options:{externalData:ext,enableCpuMemArena:false,enableMemPattern:false,extra:{session:{disable_prepacking:'1'}}}});ext.length=0;return m};
@@ -104,7 +135,7 @@ onmessage=async({data:{song,pcm,grid,voice,model,enc,language,heard}})=>{
     // Drei Schritte in drei getrennten Arbeitern. So ist nie mehr als ein Modell im Speicher, wichtig fürs Handy
     if(song){
       // Beim ersten Mal alles am Stück holen, danach liegt es im Browser-Speicher
-      if(box)for(const [k,u] of [voice,hub+enc+'/resolve/main/onnx/encoder_model_quantized.onnx',hub+model+'/resolve/main/onnx/decoder_model_merged_quantized.onnx'].entries()){const r=await file(u,true,k);if(!r.ok)throw Error('Laden: '+r.status)}
+      if(box)for(const [k,u] of [voice,hub+enc+'/resolve/main/onnx/encoder_model_quantized.onnx',hub+model+'/resolve/main/onnx/decoder_model_merged_quantized.onnx'].entries())if(!await ablage(u,k))break;
       const s=(await part('voice','fp32')).sessions.model,net=async(x,dims)=>(await s.run({[s.inputNames[0]]:new Tensor('float32',x,dims).ort_tensor}))[s.outputNames[0]].data;
       const v=await voiceOf(song[0],song[1],net,p=>postMessage({split:p})),top=a=>{let m=0;for(const x of a)m=Math.max(m,Math.abs(x));return m};
       if(top(v)<.02)return postMessage({rows:[],end:1});
@@ -165,7 +196,7 @@ onmessage=async({data:{song,pcm,grid,voice,model,enc,language,heard}})=>{
       rows=rows.map(r=>r.filter(w=>w.t<cut)).concat(all[i].map(r=>r.filter(w=>w.t>=cut))).filter(r=>r.length);
     }
     postMessage({rows,end:1});
-  }catch(err){const e=String(err&&err.message||err);postMessage({err:e,net:/fetch|network|laden:|load failed|load file|locate file/i.test(e)||!navigator.onLine})}
+  }catch(err){const e=String(err&&err.message||err);postMessage({err:e,net:/fetch|network|laden:|load failed|load file|locate file|importing/i.test(e)||!navigator.onLine})}
 };`;
 // Typische Fehl-Ausgaben bei reiner Musik
 const JUNK=/^(musik|music|applaus|untertitel.*|.*amara\.org.*|vielen dank.*|thanks? (you )?for watching.*|copyright.*|.*(zdf|swr|wdr|ard text|funk).*20\d\d.*|bis zum n(ä|a)chsten mal.*|you|\.+)[.!\s]*$/i;
