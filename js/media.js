@@ -150,7 +150,7 @@ function cover(c,img,iw,ih,W,H,z=1,dx=0,dy=0){
   const s=Math.max(W/iw,H/ih)*z,w=iw*s,h=ih*s;
   c.drawImage(img,(W-w)/2+dx,(H-h)/2+dy,w,h);
 }
-async function loadClip(file,id){
+async function loadClip(file,id,brav=false){
   const url=URL.createObjectURL(file);let v=null,q=null;
   try{
     let look=null,klein=null,th=[],dur=0;
@@ -159,7 +159,7 @@ async function loadClip(file,id){
     q=await FILM.quelle({file});
     if(q)try{
       dur=await q.tr.computeDuration()-q.t0;if(!(dur>.1))throw new Error('Länge');const n=zahl();
-      if(dur<=60){const w=await FILM.durch(file,{dur,n});if(w){klein=w.klein;if(w.look){look=w.look;th=w.th}}}
+      if(dur<=60){const w=await FILM.durch(file,{dur,n},brav);if(w){klein=w.klein;if(w.look){look=w.look;th=w.th}}}
       if(!th.length)for await(const x of q.sink.samplesAtTimestamps(Array.from({length:n},(_,i)=>q.t0+dur*(i+.5)/n)))if(x){const [c,g]=leer(),w=x.displayWidth,h=x.displayHeight,z=Math.max(TW/w,TH/h);x.draw(g,(TW-w*z)/2,(TH-h*z)/2,w*z,h*z);th.push({t:dur*(th.length+.5)/n,cv:c});x.close()}
     }catch(e){console.warn('Clip über Videofenster:',e&&e.message||e);dur=0;th=[]}
     if(!dur){

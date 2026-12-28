@@ -166,7 +166,7 @@ const FILM={FPS:30,W:540,H:960,VOR:PHONE?14:32,
 
   /* ---------- Kleine Fassungen ---------- */
   baut:false,
-  frei_(){return !P.on&&!busy&&!job&&!document.hidden},
+  frei_(){return !P.on&&!busy&&!job&&(!document.hidden||HOL.an&&!PHONE)},
   async pause(){while(!this.frei_())await new Promise(r=>setTimeout(r,250))},
   // Im Hintergrund nachholen, was beim Laden noch keine kleine Fassung bekommen hat (lange Clips)
   async bauen(){

@@ -150,7 +150,8 @@ async function addSong(f){
 }
 function dropDemo(){S.demo=false;S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.lines=[];S.scenes=[]}
 async function addClips(fs){
-  await opened;if(busy)return;busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
+  await opened;if(busy)return;if(fs.length>HOL.VIELE||HOL.an)return HOL.start([...fs].map(f=>({file:f,name:f.name,size:f.size})));
+  busy=true;P.stop();let ok=0,bad=[],n=0;const was=S.demo;
   const bg=LYR.w&&LYR.bg;if(bg)LYR.stop(); // Clips gehen vor, die Erkennung fängt danach neu an
   const vor=!was&&S.scenes.some(s=>s.clip)?JSON.stringify(S):'';past=[];future=[];
   for(const f of fs){
@@ -227,6 +228,11 @@ function panel(){
   p.replaceChildren(...PANELS[tab]().filter(Boolean));p.scrollTop=y;if(panel.tab!==tab){panel.tab=tab;p.classList.remove('rein');void p.offsetWidth;p.classList.add('rein')}
   p.querySelectorAll('.strip').forEach((x,i)=>{const o=x.querySelector('[aria-pressed=true]');x.scrollLeft=old?old[i]||0:o?o.offsetLeft-x.clientWidth/2+o.offsetWidth/2:0});
 }
+function clipZeile(c){
+  const m=M.get(c.id),t=newCanvas(TW,TH);if(m)t.getContext('2d').drawImage(m.thumbs.reduce((a,b)=>b.score>a.score?b:a).cv,0,0);
+  const s=el('span',{textContent:c.name},el('small',{textContent:ft(c.dur)+(c.off?' · aus':'')})),ich=()=>S.clips.find(x=>x.id===c.id)||c;
+  return el('div',{className:'clip'+(c.off?' off':'')},t,s,btn(c.off?'Nutzen':'Aus',()=>{edit(()=>{const x=ich();x.off=!x.off;cutScenes(false)});panel()}),btn('✕',()=>{edit(()=>{S.clips=S.clips.filter(x=>x.id!==c.id);cutScenes(false)});panel()},'ic',{'aria-label':c.name+' entfernen'}));
+}
 const PANELS={
   song(){
     const o=el('canvas',{id:'over'});requestAnimationFrame(()=>drawOver(o));
@@ -243,12 +249,10 @@ const PANELS={
       h3('Tempo'),para('Sitzen die Schnitte neben dem Kick? Dann hier nachstellen. Die hellen Striche unter der Wellenform sind die erkannten Kicks.'),row(el('div',{style:'flex:1 1 110px'},bpm),btn('÷ 2',()=>setB(S.bpm/2)),btn('× 2',()=>setB(S.bpm*2))),row(btn('Früher',sh(-.01),'w'),btn('Später',sh(.01),'w'))];
   },
   clips(){
+    const liste=el('div',{id:'clipL'},...S.clips.map(clipZeile)),schnitt=[h3('Schnitt'),picks([['flow','Mit Flow'],['ruhig','Ruhiger'],['flott','Schneller'],[2,'Stur alle 2'],[4,'Stur alle 4'],[1,'Jeder Schlag']],S.cut,v=>edit(()=>{S.cut=v;cutScenes(true)})),para('„Mit Flow“ folgt dem Aufbau des Songs und lässt gute Stellen länger laufen.')];
     return [h2('Deine Clips'),row(btn('Clips laden',()=>$('fClip').click(),'go'),btn('Link von Dropbox oder Drive',()=>linkDlg(),'w')),
       S.demo?para('Gerade siehst du Beispielbilder. Sobald du eigene Clips lädst, verschwinden sie.'):para('Nichts wird hochgeladen, alles passiert auf deinem Gerät. Beim nächsten Öffnen startet die Seite wieder leer.'),
-      ...S.clips.map(c=>{const m=M.get(c.id),t=newCanvas(TW,TH);if(m)t.getContext('2d').drawImage(m.thumbs.reduce((a,b)=>b.score>a.score?b:a).cv,0,0);
-        const s=el('span',{textContent:c.name},el('small',{textContent:ft(c.dur)+(c.off?' · aus':'')}));
-        return el('div',{className:'clip'+(c.off?' off':'')},t,s,btn(c.off?'Nutzen':'Aus',()=>{edit(()=>{c.off=!c.off;cutScenes(false)});panel()}),btn('✕',()=>{edit(()=>{S.clips=S.clips.filter(x=>x.id!==c.id);cutScenes(false)});panel()},'ic',{'aria-label':c.name+' entfernen'}))}),
-      h3('Schnitt'),picks([['flow','Mit Flow'],['ruhig','Ruhiger'],['flott','Schneller'],[2,'Stur alle 2'],[4,'Stur alle 4'],[1,'Jeder Schlag']],S.cut,v=>edit(()=>{S.cut=v;cutScenes(true)})),para('„Mit Flow“ folgt dem Aufbau des Songs und lässt gute Stellen länger laufen.')];
+      HOL.kasten(),...(S.clips.length>12||HOL.an?[...schnitt,h3(`${S.clips.length} Clips`),liste]:[liste,...schnitt])];
   },
   szene(){
     const s=S.scenes[sel];if(!s||!live().length)return [h2('Szene'),para('Lade zuerst Clips.')];
@@ -262,8 +266,9 @@ const PANELS={
     if(SUB.szene==='tr')return sel?[...head,chips('tr',TRCATS),fxGrid('tr',TR.filter(f=>f.c===CAT.tr),id=>id===(s.tr||'cut'),id=>{edit(()=>{s.tr=id;s.lock=true});panel();P.loop(s.a-.5,s.a+Math.max(.5,S.trLen+.25),s.a+.001)}),
       slider('Dauer aller Übergänge',.1,.8,.02,S.trLen,v=>v.toFixed(2).replace('.',',')+' s',v=>S.trLen=v),row(btn('Diesen Übergang auf alle Szenen',all('tr',s.tr||'cut'),'w'))]:[...head,para('Die erste Szene hat keinen Übergang. Geh mit › eine Szene weiter.')];
     const shots=el('div',{className:'shots'});
-    live().forEach(k=>M.get(k.id).thumbs.forEach(th=>{const cv=newCanvas(TW,TH);cv.getContext('2d').drawImage(th.cv,0,0);const at=clamp(th.t-d/2,0,Math.max(0,M.get(k.id).dur-d-.05));
-      shots.append(el('button',{type:'button',className:k.id===s.clip&&Math.abs(at-s.at)<.05?'on':'','aria-label':k.name+' bei '+ft(th.t),onclick:()=>{edit(()=>{s.clip=k.id;s.at=at;s.lock=true});go()}},cv))}));
+    const LV=live(),je=LV.length>60?2:LV.length>25?3:99; // bei vielen Clips je Clip nur die besten Bilder
+    LV.forEach(k=>{const T=M.get(k.id).thumbs;(k.id===s.clip||T.length<=je?T:[...T].sort((a,b)=>b.score-a.score).slice(0,je).sort((a,b)=>a.t-b.t)).forEach(th=>{const cv=newCanvas(TW,TH);cv.getContext('2d').drawImage(th.cv,0,0);const at=clamp(th.t-d/2,0,Math.max(0,M.get(k.id).dur-d-.05));
+      shots.append(el('button',{type:'button',className:k.id===s.clip&&Math.abs(at-s.at)<.05?'on':'','aria-label':k.name+' bei '+ft(th.t),onclick:()=>{edit(()=>{s.clip=k.id;s.at=at;s.lock=true});go()}},cv))})});
     const swap=()=>Object.assign(s,pick(d,S.scenes[sel-1],S.scenes.filter(x=>x!==s).concat({clip:s.clip,at:s.at,a:s.a,b:s.b}),s.e));
     return [...head,row(btn('Andere Stelle',()=>{edit(swap);go()},'go'),btn(s.lock?'Gesperrt':'Behalten',()=>{edit(()=>s.lock=!s.lock);panel()},'',{'aria-pressed':String(!!s.lock)}),
         btn('Nie wieder zeigen',()=>{edit(()=>{const bad=[Math.max(0,s.at-.2),s.at+d+.2];c.ban=(c.ban||[]).concat([bad]);S.scenes.forEach((x,i)=>{if(x.clip===c.id&&x.at<bad[1]&&x.at+(x.b-x.a)>bad[0]){x.lock=false;Object.assign(x,pick(x.b-x.a,S.scenes[i-1],S.scenes.filter(q=>q!==x)))}})});say('Diese Stelle kommt nicht mehr vor.');go()})),

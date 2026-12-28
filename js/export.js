@@ -1,5 +1,5 @@
 /* Fertiges MP4 rechnen (H.264 + AAC), komplett auf dem Gerät */
-const lib=src=>new Promise((r,j)=>{if(document.querySelector(`script[src="${src}"]`))return r();const s=document.createElement('script');s.src=src;s.onload=r;s.onerror=()=>{s.remove();j(new Error('lib'))};document.head.append(s)});
+const LIBS={},lib=src=>LIBS[src]||(LIBS[src]=new Promise((r,j)=>{const s=document.createElement('script');s.src=src;s.onload=r;s.onerror=()=>{s.remove();delete LIBS[src];j(new Error('lib'))};document.head.append(s)}));
 async function openReader(m,w,h){
   const B=Mediabunny;
   try{

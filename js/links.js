@@ -10,7 +10,8 @@ const keyIn=t=>/^[\w.-]{30,120}$/.test(t.trim())?t.trim():'';
 const DAPI='https://www.googleapis.com/drive/v3/files';
 const dhead=(l,key=gkey())=>({'X-Goog-Api-Key':key,...(l&&l.rk?{'X-Goog-Drive-Resource-Keys':l.id+'/'+l.rk}:{})});
 async function drive(path,l,signal,key){
-  const r=await fetch(DAPI+path,{signal,credentials:'omit',referrerPolicy:'origin',headers:dhead(l,key)});if(r.ok)return r.json();
+  let r;for(let i=1;;i++)try{r=await fetch(DAPI+path,{signal,credentials:'omit',referrerPolicy:'origin',headers:dhead(l,key)});break}catch(e){if(i>3||signal&&signal.aborted||!navigator.onLine)throw e;await new Promise(r=>setTimeout(r,900*i))} // Google weist zwischendurch einzelne Anfragen ab
+  if(r.ok)return r.json();
   let why='',e={};try{e=(await r.json()).error;why=((e.details||[]).find(x=>x.reason)||{}).reason||((e.errors||[])[0]||{}).reason||''}catch(_){}
   throw Object.assign(new Error(why||'drive'),{code:r.status,why});
 }
@@ -26,14 +27,17 @@ async function testKey(key){
   }
 }
 // Alle Songs und Clips in einem Drive-Ordner, auch in Unterordnern
-async function driveList(l,signal,deep=0){
+async function driveList(l,signal,deep=0,dir=''){
   const out=[],subs=[];let page='';
-  do{const q=new URLSearchParams({q:`'${l.id}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,size,resourceKey,shortcutDetails)',pageSize:'1000',orderBy:'name_natural',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(page?{pageToken:page}:{})}),r=await drive('?'+q,l,signal);
-    for(const f of r.files||[]){const s=f.shortcutDetails||{},x={from:'drive',id:s.targetId||f.id,rk:s.targetResourceKey||f.resourceKey||'',name:f.name,show:f.name,size:+f.size||0},t=s.targetMimeType||f.mimeType||'';
+  do{const q=new URLSearchParams({q:`'${l.id}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,size,resourceKey,shortcutDetails,videoMediaMetadata)',pageSize:'1000',orderBy:'name_natural',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(page?{pageToken:page}:{})}),r=await drive('?'+q,l,signal);
+    for(const f of r.files||[]){const s=f.shortcutDetails||{},x={from:'drive',id:s.targetId||f.id,rk:s.targetResourceKey||f.resourceKey||'',name:f.name,show:f.name,size:+f.size||0,dir},t=s.targetMimeType||f.mimeType||'';x.sek=((f.videoMediaMetadata||{}).durationMillis||0)/1000;x.mime=t;
       if(t==='application/vnd.google-apps.folder')subs.push(x);else if(mimeOf(f.name)||/^(audio|video)\//.test(t)||/\.zip$/i.test(f.name))out.push(x)}
     page=r.nextPageToken||''}while(page);
-  if(deep<3)for(const s of subs)out.push(...await driveList(s,signal,deep+1));return out;
+  // Verknüpfungen nennen keine Größe, also beim Ziel nachfragen
+  await Promise.all(out.filter(x=>!x.size).slice(0,60).map(async x=>{try{const f=await drive(`/${x.id}?fields=size,videoMediaMetadata&supportsAllDrives=true`,x,signal);x.size=+f.size||0;x.sek=((f.videoMediaMetadata||{}).durationMillis||0)/1000}catch(_){}}));
+  if(deep<3)for(const s of subs)out.push(...await driveList(s,signal,deep+1,(dir?dir+' / ':'')+s.name));return out;
 }
+const isVid=l=>/^video\//.test(l.mime||'')||/^video\//.test(mimeOf(l.name)||'');
 const dec=s=>{try{return decodeURIComponent(s.replace(/\+/g,' '))}catch(_){return s}};
 // Sucht alle Links im Text. Ergebnis je Link: from, url und name, sonst open (selbst herunterladen) oder why (geht so nicht)
 function readLinks(txt){
@@ -61,17 +65,18 @@ function readLinks(txt){
 }
 // Herunterladen mit Fortschritt. Reißt die Verbindung ab, geht es an derselben Stelle weiter
 async function pull(url,tell,signal,head={}){
-  let done=[],part=[],n=0,k=0,all=0,miss=0;
+  const google=url.startsWith(DAPI);let done=[],part=[],n=0,k=0,all=0,miss=0;
   for(;;){
+    const c=new AbortController(),zu=()=>c.abort();let uhr=0,steht=false;const wach=()=>{clearTimeout(uhr);uhr=setTimeout(()=>{steht=true;zu()},25000)};signal.addEventListener('abort',zu); // kommt 25 Sekunden nichts, neu verbinden
     try{
-      const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:url.startsWith(DAPI)?'origin':'no-referrer',headers:{...head,...(n?{Range:`bytes=${n}-`}:{})}});
+      wach();const r=await fetch(url,{signal:c.signal,credentials:'omit',referrerPolicy:url.startsWith(DAPI)?'origin':'no-referrer',headers:{...head,...(n?{Range:`bytes=${n}-`}:{})}});
       if(!r.ok)throw Object.assign(new Error('http'),{code:r.status});
       if(r.status!==206){done=[];part=[];n=k=0;all=+r.headers.get('content-length')||0;if(all>(PHONE?1.5e9:4e9)){r.body.cancel().catch(()=>{});throw Object.assign(new Error('big'),{code:'big',size:all})}}
       const rd=r.body.getReader();
-      for(;;){const x=await rd.read();if(x.done)break;part.push(x.value);n+=x.value.length;k+=x.value.length;if(k>8e6){done.push(new Blob(part));part=[];k=0}tell(n,all)}
+      for(;;){wach();const x=await rd.read();if(x.done)break;part.push(x.value);n+=x.value.length;k+=x.value.length;if(k>8e6){done.push(new Blob(part));part=[];k=0}tell(n,all)}
       if(all&&n<all)throw new Error('short');
       return new Blob([...done,...part]);
-    }catch(e){if(signal.aborted||e.code||!n)throw e;if(++miss>4)throw new Error('short');await new Promise(r=>setTimeout(r,800*miss))}
+    }catch(e){if(signal.aborted||typeof e.code==='string'||e.code>99&&!(google&&(e.code===429||e.code>=500)&&miss<4)||!n&&!steht&&!google)throw e;if(++miss>4)throw e.code?e:new Error('short');await new Promise(r=>setTimeout(r,(google?1500:800)*miss))}finally{clearTimeout(uhr);signal.removeEventListener('abort',zu)}
   }
 }
 // Was ist in der Datei? Der Anfang verrät es sicherer als Name oder Angabe des Dienstes
@@ -121,9 +126,16 @@ const show=(...k)=>{dlg.replaceChildren(...k.flat().filter(Boolean));if(!dlg.ope
 const shut=()=>new Promise(r=>{if(!dlg.open)return r();dlg.addEventListener('close',r,{once:true});dlg.close()});
 const askSong=a=>new Promise(r=>{let s=null;show(h2('Welcher Song?'),el('div',{className:'songs'},...a.map(f=>btn(f.name,()=>{s=f;dlg.close()}))),row(btn(S.demo?'Keinen davon':'Meinen Song behalten',()=>dlg.close(),'w')));dlg.addEventListener('close',()=>r(s),{once:true})});
 // Was aus dem Ordner soll geholt werden? Alles ist angehakt
-const askFiles=list=>new Promise(r=>{let ok=false;const C=list.map(f=>el('input',{type:'checkbox',checked:true,onchange:()=>sum()})),b=btn('',()=>{ok=true;dlg.close()},'go'),
-  sum=()=>{const s=list.filter((_,i)=>C[i].checked),n=s.reduce((a,f)=>a+f.size,0);b.textContent=s.length?`${s.length} holen (${n>1e9?(n/1e9).toFixed(1).replace('.',',')+' GB':mb(n)+' MB'})`:'Nichts ausgewählt';b.disabled=!s.length};sum();
-  show(h2('Was soll geholt werden?'),el('div',{className:'songs'},...list.map((f,i)=>el('label',{},C[i],el('span',{textContent:f.name}),el('small',{textContent:f.size?mb(f.size)+' MB':''})))),row(b,btn('Abbrechen',()=>dlg.close(),'w')));
+const askFiles=list=>new Promise(r=>{
+  let ok=false;const D=[...new Set(list.map(f=>f.dir||''))],roh=D.some(d=>/clip|aufnahme|footage|roh|video|material/i.test(d)&&list.some(f=>f.dir===d&&isVid(f)));
+  // Gibt es einen Ordner mit Clips, sind Videos lose daneben meist schon fertige: die bleiben erst mal ohne Haken
+  const C=list.map(f=>el('input',{type:'checkbox',checked:!(roh&&!f.dir&&isVid(f)),onchange:()=>sum()})),b=btn('',()=>{ok=true;dlg.close()},'go'),info=para(''),G=[];
+  const sum=()=>{const s=list.filter((_,i)=>C[i].checked),v=s.filter(f=>isVid(f)&&f.from==='drive'),alle=s.reduce((a,f)=>a+f.size,0),n=alle-v.reduce((a,f)=>a+f.size,0)+(v.length?HOL.menge(v):0),teil=n<alle*.9;
+    b.textContent=s.length?`${s.length} holen (${teil?'etwa ':''}${gb(n)})`:'Nichts ausgewählt';b.disabled=!s.length;info.textContent=teil?`Zusammen wären das ${gb(alle)}. Geholt wird von jedem Clip nur die beste Stelle, in voller Qualität.${PHONE&&n>2e8?' Am besten im WLAN.':''}`:PHONE&&n>2e8?'Am besten im WLAN.':'';info.hidden=!info.textContent;
+    for(const [k,I] of G){const m=I.filter(i=>C[i].checked).length;k.checked=m===I.length;k.indeterminate=m>0&&m<I.length}};
+  const zeile=i=>el('label',{},C[i],el('span',{textContent:list[i].name}),el('small',{textContent:list[i].size?mb(list[i].size)+' MB':''}));
+  const teile=D.length<2?list.map((_,i)=>zeile(i)):D.flatMap(d=>{const I=list.map((_,i)=>i).filter(i=>(list[i].dir||'')===d),k=el('input',{type:'checkbox',onchange:()=>{for(const i of I)C[i].checked=k.checked;sum()}});G.push([k,I]);return [el('label',{className:'ord'},k,el('span',{textContent:d||'Lose im Ordner'}),el('small',{textContent:I.length+(I.length===1?' Datei':' Dateien')})),...I.map(zeile)]});
+  show(h2('Was soll geholt werden?'),el('div',{className:'songs'},...teile),info,row(b,btn('Abbrechen',()=>dlg.close(),'w')));sum();
   dlg.addEventListener('close',()=>r(ok?list.filter((_,i)=>C[i].checked):null),{once:true})});
 const mb=n=>n<1e7?(n/1e6).toFixed(1).replace('.',','):String(Math.round(n/1e6));
 
@@ -145,13 +157,14 @@ async function getLinks(L){
     for(const l of L){
       if(l.from!=='drive'||l.why){all.push(l);continue}
       try{
-        if(!l.folder){const f=await drive(`/${l.id}?fields=name,size&supportsAllDrives=true`,l);all.push({...l,name:f.name,show:f.name,size:+f.size||0,open:''});continue}
+        if(!l.folder){const f=await drive(`/${l.id}?fields=name,size,mimeType,videoMediaMetadata&supportsAllDrives=true`,l);all.push({...l,name:f.name,show:f.name,size:+f.size||0,mime:f.mimeType||'',sek:((f.videoMediaMetadata||{}).durationMillis||0)/1000,open:''});continue}
         const f=await driveList(l);if(!f.length){lost.push([l.show,'In diesem Ordner sind weder Song noch Clips, oder er ist nicht für „Jeder, der über den Link verfügt“ freigegeben.']);continue}
         const s=f.length>1?await askFiles(f):f;if(!s)return say('Abgebrochen.');all.push(...s);if(f.length>1)show(h2('Wird geholt'),para('Google Drive wird gefragt …'));
       }catch(e){console.warn('drive',e.message,e.code||'');if(e.code===404)lost.push([l.show,NODRIVE]);else all.push(l)}
     }
     L=all;for(const l of L)if(l.from==='drive'&&!l.open&&!l.why)l.url=`${DAPI}/${l.id}?alt=media&supportsAllDrives=true`;
   }
+  const V=L.filter(l=>l.from==='drive'&&l.url&&l.size&&isVid(l));L=L.filter(l=>!V.includes(l)); // Clips aus Drive holt HOL in Teilstücken
   const bar=el('div'),m=el('p',{textContent:'Verbindung wird aufgebaut …'}),ctl=job=new AbortController(),got=[],bad=lost,hand=L.filter(l=>l.open&&!l.why),F=L.filter(l=>!hand.includes(l));let lock=null;
   if(F.some(l=>l.url))show(h2('Wird geholt'),el('div',{className:'pg'},bar),m,para(PHONE?'Lass die Seite offen und das Display an.':'Lass dieses Fenster offen.'),row(btn('Abbrechen',()=>ctl.abort(),'w')));
   try{lock=await navigator.wakeLock.request('screen')}catch(_){}
@@ -169,11 +182,12 @@ async function getLinks(L){
   job=null;try{lock&&lock.release()}catch(_){}
   if(ctl.signal.aborted){await shut();return say('Abgebrochen.')}
   if(got.length){await shut();await take(got)}
+  if(V.length){await HOL.start(V);if(!HOL.L.length)return}
   let at=0;const load=btn('',()=>{window.open(hand[at].open,'_blank','noopener,noreferrer');at=(at+1)%hand.length;label()},'w'),label=()=>load.textContent='1. Herunterladen'+(hand.length>1?` (${at+1} von ${hand.length})`:'');label();
   if(hand.length||bad.length)show(
     ...(hand.length?[h2('Noch zwei Schritte'),para([hand.some(l=>l.from==='dropbox')&&'Ganze Ordner gibt Dropbox nur als ZIP-Datei heraus.',hand.some(l=>l.from==='drive')&&'Google Drive lässt Webseiten nicht direkt an deine Dateien.',hand.some(l=>l.folder)&&'Tippe im Drive-Ordner auf „Alle herunterladen“.','Auspacken musst du nichts.'].filter(Boolean).join(' ')),
       row(load),row(btn('2. Auswählen',()=>$('fZip').click(),'go'))]:[]),
-    ...(bad.length?[h2(got.length||hand.length?'Nicht alles hat geklappt':'Das hat nicht geklappt'),el('ul',{},...bad.map(([n,w])=>el('li',{},el('b',{textContent:n}),el('br'),w)))]:[]),
+    ...(bad.length?[h2(got.length||hand.length||V.some(l=>l.da)?'Nicht alles hat geklappt':'Das hat nicht geklappt'),el('ul',{},...bad.map(([n,w])=>el('li',{},el('b',{textContent:n}),el('br'),w)))]:[]),
     row(bad.length?btn('Anderen Link einfügen',()=>linkDlg(),hand.length?'w':'go'):null,btn('Schließen',()=>dlg.close(),'w')));
 }
 // Link irgendwo auf der Seite eingefügt (Strg+V): gleich das Fenster damit öffnen
