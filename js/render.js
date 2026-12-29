@@ -63,7 +63,7 @@ function timeTrick(g,sc,age,d,beat,img){
 }
 /* Drop-Moment: vorher wird es schwarz, genau auf dem Drop kommt das Bild mit einem Effekt zurück.
    S.black={n: Schläge schwarz (0 = aus), in: Effekt, at: Stelle im Song oder null für den erkannten Drop, text: Songtext im Schwarz zeigen} */
-const DROPIN=[['dreh','Reindrehen',.6],['dreher','Strudel',.5,.5],['punchin','Zoom-Punch',.5,.5],['shards','Splittern',.7,.12],['tear','Aufreißen',.7,.12],['hart','Harter Schlag',0]];
+const DROPIN=[['dreh','Reindrehen',.6],['dreher','Strudel',.5,.5],['punchin','Zoom-Punch',.5,.5],['shards','Splittern',.7,.12],['tear','Aufreißen',.7,.12],['hart','Harter Schlag',.6]];
 const dropsIn=(S,A)=>(A&&A.drops||[]).map(d=>S.phase+d*60/S.bpm-S.start).filter(t=>t>.3&&t<S.len-.2);
 function dropAt(S,A){const b=S.black;if(!b)return null;if(b.at!=null){const t=b.at-S.start;return t>.3&&t<S.len-.2?t:null}return dropsIn(S,A)[0]??null}
 // null, {schwarz:true} oder {id,v}: v läuft nach dem Drop von 0 bis 1
@@ -75,10 +75,10 @@ function dropNow(S,A,t){
 // Das fertige Bild dreht sich aus der Mitte herein, mit Bewegungsunschärfe
 function reindrehen(g,d){
   const {c,w,h}=g,o=g.dreh||(g.dreh=newCanvas(w,h)),n=PHONE?5:8;o.getContext('2d',{alpha:false}).drawImage(g.cv,0,0);
-  c.globalCompositeOperation='source-over';c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,w,h);
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,w,h);c.globalCompositeOperation='lighter';c.globalAlpha=1/n;
   for(let i=0;i<n;i++){const v=clamp(d.v-(n-1-i)/n*.03/d.L,0,1),e=1-(1-v)**3,a=-(1-e)*Math.PI*2.5,z=(.05+.95*e)*(Math.abs(Math.cos(a))+h/w*Math.abs(Math.sin(a))*e)*(1+.12*Math.sin(Math.PI*e));
-    c.save();c.globalAlpha=1/(i+1);c.fillRect(0,0,w,h);c.translate(w/2,h/2);c.rotate(a);c.scale(z,z);c.drawImage(o,-w/2,-h/2);c.restore()}
-  c.globalAlpha=1;
+    c.save();c.translate(w/2,h/2);c.rotate(a);c.scale(z,z);c.drawImage(o,-w/2,-h/2);c.restore()}
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';
 }
 // img: {src,w,h} oder null (dann bleibt das letzte Bild stehen). live: Übergänge zeigen. out: {sc,img} vorige Szene im Übergang
 function drawFrame(g,S,A,sc,t,img,live=true,out=null,before=null){
