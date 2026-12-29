@@ -9,6 +9,7 @@ Läuft komplett im Browser auf Handy und Computer. Song und Clips verlassen das 
 - Auch Ordner mit sehr vielen Clips: Aus jedem holt das Studio nur die beste Stelle, unverändert in voller Qualität (`js/hol.js`). Nach den ersten Clips geht es los, der Rest kommt im Hintergrund. Abgerissene oder eingeschlafene Verbindungen setzt es selbst fort
 - Songtext automatisch erkennen, mit der Zeit jedes Wortes, oder selbst einfügen und mittippen. Erst wird die Stimme vom Beat getrennt, dann aufgeschrieben, alles auf dem eigenen Gerät. Die Modelle (zusammen 800 MB) kommen beim ersten Mal von huggingface.co und bleiben dann im Browser
 - Rahmen von TikTok und Reels über der Vorschau (nur Ansicht, nie im fertigen Video), Maße in `js/rahmen.js`
+- Drop-Moment: kurz schwarz vor dem Drop, dann kommt das Bild mit einem Effekt zurück
 - 57 Schriftstile in neun Gruppen (Techno & Rave, Gothic, TikTok & Reels, Neon, Zeitschrift, Graffiti, Fett & 3D, Eis & Metall, Kaputt & Retro), jeder in jeder Farbe, 22 Auftritte
 - Übergänge an jedem Clipwechsel, automatisch oder selbst ausgesucht; beide Clips laufen dabei weiter
 - 150 Bildeffekte, 66 Übergänge, 26 Farblooks, 15 Kick-Effekte; fertige Mischungen oder eigene Auswahl
