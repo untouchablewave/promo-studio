@@ -115,7 +115,7 @@ async function unzip(b){
 }
 // Verteilt Dateien aus Auswahl, Ablegen, Links und ZIP auf Song und Clips
 async function take(fs){
-  await opened;if(busy)return;let zip=false,bad=false;const all=[];
+  await opened;const pr=[...fs].find(f=>PROJ.art.test(f.name));if(pr)return PROJ.oeffnen(pr);if(busy)return;let zip=false,bad=false;const all=[];
   for(const f of fs)if(/\.zip$/i.test(f.name)){zip=true;say('Die ZIP-Datei wird geöffnet …');try{all.push(...await unzip(f))}catch(e){console.error(f.name,e);bad=true}}else all.push(f);
   const a=all.filter(isAudio),v=all.filter(f=>!isAudio(f)&&(/^video\//.test(f.type)||mimeOf(f.name)));let s=a[0];
   if(a.length>1||(s&&zip&&!S.demo))s=await askSong(a);
@@ -173,7 +173,7 @@ async function getLinks(L){
     try{
       const b=await pull(l.url,(n,all)=>{bar.style.width=(i+(all?n/all:.5))/F.length*100+'%';m.textContent=(F.length>1?`${i+1} von ${F.length}: `:'')+(all?`${mb(n)} von ${mb(all)} MB`:`${mb(n)} MB`)},ctl.signal,l.from==='drive'?dhead(l):{}),k=await kindOf(b);
       if(!k||k[0]==='text/html'){no(k?(l.from==='drive'?NODRIVE:SHUT):'Das ist weder ein Song noch ein Video.');continue}
-      got.push(new File([b],/\.\w{2,4}$/.test(l.name)?l.name:`${l.name||(k[0].startsWith('audio')?'Mein Song':'Clip '+(i+1))}.${k[1]}`,{type:k[0]}));
+      got.push(new File([b],/\.\w{2,4}$/.test(l.name)?l.name:`${l.name||(k[0].startsWith('audio')?'Mein Song':'Clip '+(i+1))}.${k[1]}`,{type:k[0]}));if(l.from==='dropbox')QUELL.set(got[got.length-1],{from:'dropbox',url:l.url});
     }catch(e){
       if(ctl.signal.aborted)break;console.warn(l.from,e.message,e.code||'');
       no(!navigator.onLine?'Keine Internetverbindung.':e.code==='big'?`Mit ${(e.size/1e9).toFixed(1).replace('.',',')} GB zu groß für dieses Gerät. Kürz den Clip vorher.`:e.code===429?'Dieser Link wurde heute zu oft geladen und ist für eine Weile gesperrt.':e.code===404||e.code===410?'Unter diesem Link liegt nichts mehr.':e.message==='short'?'Die Verbindung ist abgerissen. Versuch es nochmal.':l.from==='drive'?NODRIVE:SHUT);

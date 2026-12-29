@@ -76,7 +76,8 @@ async function ausschnitt(l,signal){
     input=new B.Input({source:q.quelle,formats:B.ALL_FORMATS});const tr=await input.getPrimaryVideoTrack();if(!tr)throw ENDE('kein Bild',{format:true});
     const ps=new B.EncodedPacketSink(tr),cfg=await tr.getDecoderConfig(),first=await ps.getFirstPacket({metadataOnly:true});if(!first||!cfg)throw new Error('leer');
     const a0=first.timestamp,dur=await tr.computeDuration()-a0,sek=HOL.sek(l.u,dur,l.size),rate=l.size/dur;let von=await ps.getKeyPacket(a0)||first,bis=Infinity;
-    if(dur>sek*1.3){
+    if(l.fest){von=await ps.getKeyPacket(a0+l.fest.von+.002,ECHT)||von;bis=von.timestamp+l.fest.len}
+    else if(dur>sek*1.3){
       const n=clamp(Math.round(dur/sek),3,PHONE?5:6);q.weit(1,0);let K=(await Promise.all(Array.from({length:n},(_,i)=>ps.getKeyPacket(a0+dur*(i+.5)/n,ECHT)))).filter(Boolean);K=K.filter((k,i)=>!i||k.timestamp>K[i-1].timestamp);
       let best=null,top=-1;
       if(K.length>1&&await tr.canDecode())try{await FILM.frist((async()=>{
@@ -88,9 +89,9 @@ async function ausschnitt(l,signal){
       })(),20000)}catch(e){if(signal.aborted||e.netz)throw e;console.warn('Probebilder:',l.name,e&&e.message||e)}
       if(!best)best=K[K.length>>1]||von;
       // Die gute Stelle soll etwa im ersten Drittel liegen. Bei seltenen Vollbildern direkt bei ihr anfangen
-      von=await ps.getKeyPacket(a0+clamp(best.timestamp-a0-sek*.3,0,dur-sek),ECHT)||best;if(best.timestamp>von.timestamp+sek*.8)von=best;bis=von.timestamp+sek;
+      von=await ps.getKeyPacket(a0+clamp(best.timestamp-a0-sek*.3,0,dur-sek),ECHT)||best;if(best.timestamp>von.timestamp+sek*.8)von=best;bis=von.timestamp+sek;l.fest={von:von.timestamp-a0,len:sek};
     }else if(l.file)return l.file;
-    q.weit(32,Math.min(l.size,bis===Infinity?l.size:rate*sek*1.05));
+    q.weit(32,Math.min(l.size,bis===Infinity?l.size:rate*(bis-von.timestamp)*1.05));
     const packe=async offen=>{
       const out=new B.Output({format:new B.Mp4OutputFormat({fastStart:'in-memory'}),target:new B.BufferTarget()}),vs=new B.EncodedVideoPacketSource(tr.codec);out.addVideoTrack(vs,{rotation:tr.rotation});await out.start();
       try{
@@ -158,6 +159,7 @@ const HOL={an:false,erste:false,ctl:null,L:[],offen:[],neu:[],soll:0,da:0,bytes:
     await Promise.all(Array.from({length:PHONE?2:3},einer));
   },
   async hole(l,signal){
+    if(l.from==='dropbox'){const b=await pull(l.url,()=>{},signal);return new File([b],l.name,{type:mimeOf(l.name)||'video/mp4'})}
     try{return await ausschnitt(l,signal)}
     catch(e){
       if(signal.aborted||e.netz||e.format||e.ende&&!e.ganz)throw e;console.warn('Clip am Stück:',l.name,e&&e.message||e);if(l.file)return l.file;if(l.size>(PHONE?3e8:1.5e9))throw e;
@@ -168,11 +170,12 @@ const HOL={an:false,erste:false,ctl:null,L:[],offen:[],neu:[],soll:0,da:0,bytes:
   frei(){return this.erste||!busy&&!P.on&&!job&&!(PHONE&&LYR.w)},
   async sieh(l,f,signal){
     while(!this.frei()&&!signal.aborted)await warte(250);if(signal.aborted)return;
-    const id=uid();let m;try{m=await loadClip(f,id,!this.erste)}catch(e){throw Object.assign(e,{format:true})}if(signal.aborted)return this.werfe(id);
+    const id=l.alt?l.alt.id:uid();let m;try{m=await loadClip(f,id,!this.erste)}catch(e){throw Object.assign(e,{format:true})}if(signal.aborted)return this.werfe(id);
     for(const k of l.file===f?['klein']:['file','klein'])if(m[k]){const b=await ABL.leg(m[k]);if(b)m[k]=b;else this.speicher+=m[k].size}
     if(m.file!==f){URL.revokeObjectURL(m.url);m.url=URL.createObjectURL(m.file)}
+    m.quelle={name:l.name,size:l.size,sek:l.sek||0,fest:l.fest||null,...(l.from==='drive'?{from:'drive',drive:l.id,rk:l.rk||''}:l.from==='dropbox'?{from:'dropbox',url:l.url}:QUELL.get(l.file))};
     if(this.speicher>(PHONE?3.5e8:4e9))this.voll=true;
-    if(signal.aborted)return this.werfe(id);l.da=true;l.weh=null;l.cid=id;this.rein({id,name:l.name,dur:m.dur,ban:[]});
+    if(signal.aborted)return this.werfe(id);l.da=true;l.weh=null;l.cid=id;if(l.alt){const Z=$('clipL');if(!this.erste&&Z&&tab==='clips')panel();return}this.rein({id,name:l.name,dur:m.dur,ban:[]});
   },
   rein(c){
     if(this.erste){this.neu.push(c);if(this.neu.length>=this.ziel&&this.genug)this.genug();return}

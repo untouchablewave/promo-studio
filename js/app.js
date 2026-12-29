@@ -139,7 +139,7 @@ async function addSong(f){
   LYR.stop();busy=true;P.stop();say('Song wird gelesen und der Takt gesucht …');
   try{
     const b=await decodeSong(f),an=await analyse(b);
-    past=[];future=[];song=b;A=an;mixKey='';
+    past=[];future=[];song=b;songFile=f;A=an;mixKey='';
     if(S.demo)dropDemo();
     Object.assign(S,{name:f.name.replace(/\.[^.]+$/,''),songKey:f.name+f.size,bpm:an.bpm,phase:an.phase,lines:[]});
     S.len=b.duration<=45?b.duration:25;setStart(b.duration<=45?0:an.drops.length?an.phase+an.drops[0]*60/an.bpm:0,true);
@@ -156,7 +156,7 @@ async function addClips(fs){
   const vor=!was&&S.scenes.some(s=>s.clip)?JSON.stringify(S):'';past=[];future=[];
   for(const f of fs){
     say(`Clip ${++n} von ${fs.length} wird geladen …`);const id=uid();
-    try{const m=await loadClip(f,id);if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++}catch(e){console.error(f.name,e);bad.push(f.name)}
+    try{const m=await loadClip(f,id);m.quelle={name:f.name,size:f.size,...QUELL.get(f)};if(!ok)S.clips=S.clips.filter(c=>!M.get(c.id)||M.get(c.id).demo==null);S.clips.push({id,name:f.name,dur:m.dur,ban:[]});ok++}catch(e){console.error(f.name,e);bad.push(f.name)}
   }
   busy=false;if(ok){S.demo=false;if(was&&S.name==='Beispiel')S.lines=[];cutScenes(true);if(vor)past.push(vor)}
   say(bad.length?`${bad.length===1?bad[0]+' kann':bad.length+' Clips können'} hier nicht gelesen werden. Speichere sie als MP4 (H.264).`:ok+(ok===1?' Clip':' Clips')+' geladen und im Takt geschnitten.');
@@ -244,6 +244,7 @@ const PANELS={
     const sh=d=>()=>{edit(()=>{S.phase=(S.phase+d+beat())%beat();regrid();cutScenes(false)},'shift');panel()};
     const deck=el('div',{className:'deck'},el('div',{className:'platte','aria-hidden':'true'},el('div',{id:'disc'})),el('div',{className:'werte'},el('div',{className:'bpm'},String(S.bpm).replace('.',','),el('small',{textContent:'BPM'})),el('p',{textContent:S.demo?'Beispielsong':S.name})));
     return [h2('Dein Song'),deck,row(btn(S.demo?'Song laden':'Anderen Song laden',()=>$('fSong').click(),'go'),btn('Link von Dropbox oder Drive',()=>linkDlg(),'w')),
+      h3('Projekt'),row(S.demo?null:btn('Projekt sichern',()=>PROJ.sichern(),'w'),btn('Projekt öffnen',()=>PROJ.waehlen(),'w')),
       h3('Welche Stelle?'),o,drops.length?row(...drops):null,row(btn('− Takt',mv(-4)),btn('− Schlag',mv(-1)),btn('+ Schlag',mv(1)),btn('+ Takt',mv(4))),
       h3('Länge'),len,...(S.demo||S.lines.length?[]:[h3('Songtext'),LYR.w?para('Wird gerade erkannt, zu sehen unter „Text“.'):row(btn('Text aus dem Song holen',()=>{tab='text';SUB.text='zeilen';ui();LYR.go()},'w'))]),h3('Ton'),slider('Lauter',0,10,.5,S.gain,v=>'+'+String(v).replace('.',',')+' dB',v=>S.gain=v),slider('Ausblenden am Schluss',0,4,.1,S.fade,v=>String(v).replace('.',',')+' s',v=>S.fade=v),
       h3('Tempo'),para('Sitzen die Schnitte neben dem Kick? Dann hier nachstellen. Die hellen Striche unter der Wellenform sind die erkannten Kicks.'),row(el('div',{style:'flex:1 1 110px'},bpm),btn('÷ 2',()=>setB(S.bpm/2)),btn('× 2',()=>setB(S.bpm*2))),row(btn('Früher',sh(-.01),'w'),btn('Später',sh(.01),'w'))];
@@ -251,7 +252,7 @@ const PANELS={
   clips(){
     const liste=el('div',{id:'clipL'},...S.clips.map(clipZeile)),schnitt=[h3('Schnitt'),picks([['flow','Mit Flow'],['ruhig','Ruhiger'],['flott','Schneller'],[2,'Stur alle 2'],[4,'Stur alle 4'],[1,'Jeder Schlag']],S.cut,v=>edit(()=>{S.cut=v;cutScenes(true)})),para('„Mit Flow“ folgt dem Aufbau des Songs und lässt gute Stellen länger laufen.')];
     return [h2('Deine Clips'),row(btn('Clips laden',()=>$('fClip').click(),'go'),btn('Link von Dropbox oder Drive',()=>linkDlg(),'w')),
-      S.demo?para('Gerade siehst du Beispielbilder. Sobald du eigene Clips lädst, verschwinden sie.'):para('Nichts wird hochgeladen, alles passiert auf deinem Gerät. Beim nächsten Öffnen startet die Seite wieder leer.'),
+      S.demo?para('Gerade siehst du Beispielbilder. Sobald du eigene Clips lädst, verschwinden sie.'):para('Nichts wird hochgeladen, alles passiert auf deinem Gerät. Beim nächsten Öffnen startet die Seite wieder leer. Behalten kannst du alles mit „Projekt sichern“ unter „Song“.'),
       HOL.kasten(),...(S.clips.length>12||HOL.an?[...schnitt,h3(`${S.clips.length} Clips`),liste]:[liste,...schnitt])];
   },
   szene(){
@@ -442,7 +443,7 @@ async function make(size){
     const share=navigator.canShare&&navigator.canShare({files:[file]})&&PHONE;
     const dl=()=>{const a=el('a',{href:outUrl,download:name});document.body.append(a);a.click();a.remove()};
     dlg.replaceChildren(h2('Fertig'),v,para(`${r.w}×${r.h}, ${(r.blob.size/1048576).toFixed(1).replace('.',',')} MB. Hör es dir einmal mit Ton an.${S.fx.strobe>0||S.scenes.some(x=>FLASHY.includes(x.fx))?' Es enthält Lichtblitze, schreib das beim Posten am besten dazu.':''}`),
-      row(share?btn('Sichern oder teilen',()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')dl()}),'go'):null,btn('Herunterladen',dl,share?'w':'go')),row(btn('Weiter bearbeiten',()=>dlg.close(),'w')));
+      row(share?btn('Sichern oder teilen',()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')dl()}),'go'):null,btn('Herunterladen',dl,share?'w':'go')),row(btn('Weiter bearbeiten',()=>dlg.close(),'w'),S.demo?null:btn('Projekt sichern',()=>PROJ.sichern(),'w')));
     dlg.querySelectorAll('.row').forEach(x=>[...x.childNodes].forEach(n=>n.nodeType===3&&n.remove()));
   }catch(e){
     if(e.name==='AbortError')dlg.close();
@@ -454,9 +455,9 @@ async function make(size){
 let inst=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e});
 $('help').onclick=()=>{
   P.stop();const ios=/iPhone|iPad/.test(navigator.userAgent)||(PHONE&&/Mac/.test(navigator.platform)),li=(...a)=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
-  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Liegt alles in Dropbox oder Google Drive? Dann füg einfach die Links ein.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ → „Drop“ wird es kurz vor dem Drop schwarz, und der nächste Clip dreht sich rein.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','Der Rahmen in der Vorschau zeigt, wo TikTok und Reels ihre Knöpfe drüberlegen. Er kommt nicht ins Video, der Knopf „Rahmen“ wechselt ihn.','„Video machen“ und sichern.'),
+  dlg.replaceChildren(h2('So geht’s'),li('Song laden: Tempo und Drop werden gesucht, du wählst die Stelle.','Clips laden: Sie werden automatisch im Takt geschnitten.','Liegt alles in Dropbox oder Google Drive? Dann füg einfach die Links ein.','Gefällt eine Szene nicht, tipp sie unten an und nimm „Andere Stelle“ oder „Nie wieder zeigen“.','Den Songtext holst du unter „Text“ mit „Text erkennen“, oder du fügst ihn ein. Unter „Schrift“ Stil und Farbe wählen.','Zwischen den Clips kommen automatisch Übergänge. Welche, bestimmst du unter „Effekte“ → „Übergänge“.','Unter „Effekte“ → „Drop“ wird es kurz vor dem Drop schwarz, und der nächste Clip dreht sich rein.','Unter „Effekte“ eine Mischung wählen, oder in der Szene selbst Effekt und Übergang antippen.','Der Rahmen in der Vorschau zeigt, wo TikTok und Reels ihre Knöpfe drüberlegen. Er kommt nicht ins Video, der Knopf „Rahmen“ wechselt ihn.','„Video machen“ und sichern.','Willst du später weitermachen? Unter „Song“ auf „Projekt sichern“ tippen und die Datei dort wieder öffnen.'),
     h2('Als App'),para(ios?'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.':inst?'Dann liegt Promo-Studio wie eine normale App auf deinem Gerät.':'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'),
-    row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
+    row(...[inst&&btn('App installieren',()=>{inst.prompt();inst=null;dlg.close()},'go'),btn('Neu anfangen',async function(){if(this.dataset.sure){PROJ.weg=true;location.reload()}else{this.dataset.sure=1;this.textContent='Alles löschen? Nochmal tippen'}}),btn('Schließen',()=>dlg.close(),'w')].filter(Boolean)));
   dlg.showModal();dlg.scrollTop=0;
 };
 addEventListener('keydown',e=>{
